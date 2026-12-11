@@ -19,17 +19,27 @@ export type GalleryImage = {
   fit?: "contain";
 };
 
+/** a short launch video, shown first in the popup; its poster is the video's best frame */
+export type ProjectVideo = {
+  src: string;
+  poster: string;
+};
+
 export type ProjectDetails = {
   bloom: string;
   purpose: string;
   solves: string;
   stack: StackItem[];
+  video?: ProjectVideo;
   /** shown after the card picture */
   gallery: GalleryImage[];
 };
 
+const video = (slug: string): ProjectVideo => ({ src: `/videos/projects/${slug}.mp4`, poster: `/videos/projects/${slug}.jpg` });
+
 export const projectDetails: Record<string, ProjectDetails> = {
   athena: {
+    video: video("athena"),
     bloom:
       "Athena is Aayan's family of open language models, built to be strong at STEM while still writing naturally. The most interesting thing is how little it needed: Athena-3-14B was trained on a single NVIDIA T4 in about 90 minutes.",
     purpose:
@@ -50,6 +60,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   odysseyxl: {
+    video: video("odysseyxl"),
     bloom:
       "OdysseyXL is a fine-tune of Stability AI's SDXL focused on photorealism. It tackles fake-looking images by getting fine detail, lighting and reflections right. Aayan trained the first version partly on photos he took himself, and later releases balanced portraits, nature and abstract images.",
     purpose:
@@ -74,6 +85,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   maverick: {
+    video: video("maverick"),
     bloom:
       "Maverick Search is an open-source AI search engine that runs locally with Ollama. It combines web search through the Exa Search API with a model on your own machine, so it answers questions without your searches being tracked. It's tuned for Aayan's Athena-3 models but works with any local model.",
     purpose:
@@ -91,6 +103,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   victor: {
+    video: video("victor"),
     bloom:
       "Victor Academy is an AI study platform for HSC students, with syllabus-aligned mock exams and instant, criterion-based marking. The standout is Exodus, Victor's AI engine, which explains concepts by citing the exact syllabus dot point, textbook page or marking criterion. It also builds revision plans and connects students with 99+ ATAR tutors.",
     purpose:
@@ -108,6 +121,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   senna: {
+    video: video("senna"),
     bloom:
       "Senna is a computer-vision model built on YOLOv11 that finds Formula 1 cars in images. It comes with a web demo where you upload a photo and adjust the detection settings. The most interesting part is how focused it is: it's trained to spot F1 cars, yet small enough to power a live demo and API.",
     purpose:
@@ -125,6 +139,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   fractal: {
+    video: video("fractal"),
     bloom:
       "FRACTAL is an open protein structure predictor that works out a protein's 3D shape from its amino-acid sequence, using Meta's ESM-2 3B. The most interesting thing is its two-stage design: heads Aayan trained predict distances and contacts you can inspect, then a physics-guided step folds them into atom coordinates.",
     purpose:
@@ -144,6 +159,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   stallion: {
+    video: video("stallion"),
     bloom:
       "Stallion is a computer-vision model built on YOLO26 that detects fighter jets in images. It's Aayan's newest project: the approach behind Senna, taken from the racetrack to the sky.",
     purpose:

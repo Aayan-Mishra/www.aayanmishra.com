@@ -1,10 +1,10 @@
 "use client";
 
-// The popup a project card opens: its pictures across the top, Bloom's summary, what it's for and what it
-// solves, and the stack behind it down the side.
+// The popup a project card opens: its launch video and pictures across the top, Bloom's summary, what
+// it's for and what it solves, and the stack behind it down the side.
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Play, RotateCcw, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -20,7 +20,7 @@ import {
 import { createPortal } from "react-dom";
 import { siHuggingface, siKaggle, siMeta, siOllama, siPypi, siQwen, siUltralytics } from "simple-icons";
 import { profile, projects, type Project } from "@/lib/portfolio";
-import { projectDetails, type GalleryImage, type StackItem } from "@/lib/project-details";
+import { projectDetails, type GalleryImage, type ProjectVideo, type StackItem } from "@/lib/project-details";
 import { skillIcons, type SkillIcon } from "@/lib/skill-icons";
 import { cn } from "@/lib/utils";
 import { Mark, type MarkState } from "./ui/mark";
@@ -115,12 +115,74 @@ function StackLogo({ item }: { item: StackItem }) {
   );
 }
 
-/* ---------- the pictures ---------- */
+/* ---------- the video and pictures ---------- */
 
-function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
+type Slide =
+  | ({ kind: "video" } & ProjectVideo)
+  | ({ kind: "image"; caption?: boolean } & GalleryImage);
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
+/**
+ * The project's launch video: its poster until someone presses Watch, then it plays with sound. The
+ * button sits in a corner so it never covers what the poster says.
+ */
+function VideoSlide({ name, video, active }: { name: string; video: ProjectVideo; active: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<"idle" | "playing" | "paused" | "ended">("idle");
+  const [length, setLength] = useState<number | null>(null);
+
+  // swiping to another picture pauses it
+  useEffect(() => {
+    if (!active) ref.current?.pause();
+  }, [active]);
+
+  const play = () => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.ended) v.currentTime = 0;
+    void v.play();
+  };
+  const waiting = state === "idle" || state === "ended";
+
+  return (
+    <div className="relative size-full bg-[#09090b]">
+      <video
+        ref={ref}
+        src={video.src}
+        poster={video.poster}
+        preload="metadata"
+        playsInline
+        controls={!waiting}
+        aria-label={`${name} video`}
+        onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
+        onPlay={() => setState("playing")}
+        onPause={(e) => !e.currentTarget.ended && setState("paused")}
+        onEnded={() => setState("ended")}
+        className="size-full object-contain"
+      />
+      {waiting && (
+        <button
+          type="button"
+          onClick={play}
+          aria-label={`${state === "ended" ? "Replay" : "Play"} the ${name} video, with sound`}
+          className="group/play absolute inset-0 cursor-pointer"
+        >
+          <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded-full bg-white/90 py-2 pr-3.5 pl-3 text-[13px] font-medium text-black shadow-lg backdrop-blur transition group-hover/play:scale-[1.03] group-hover/play:bg-white">
+            {state === "ended" ? <RotateCcw className="size-3.5" /> : <Play className="size-3.5 fill-current" />}
+            {state === "ended" ? "Replay" : "Watch"}
+            {length && <span className="text-black/45 tabular-nums">{clock(length)}</span>}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Gallery({ name, slides }: { name: string; slides: Slide[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const many = images.length > 1;
+  const many = slides.length > 1;
 
   const go = useCallback((i: number) => {
     const el = track.current;
@@ -130,10 +192,11 @@ function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
     el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
   }, []);
 
-  // the arrow keys flip through the pictures while the popup is open
+  // the arrow keys flip through the slides while the popup is open (but seek, in the video's own controls)
   useEffect(() => {
     if (!many) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLVideoElement) return;
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
     };
@@ -151,20 +214,26 @@ function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
         }}
         className="no-scrollbar flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
       >
-        {images.map((img, i) => (
-          <figure key={img.src} className="relative size-full shrink-0 snap-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={img.src}
-              alt={img.alt}
-              loading={i === 0 ? "eager" : "lazy"}
-              draggable={false}
-              className={cn("size-full select-none", img.fit === "contain" ? "object-contain" : "object-cover")}
-            />
-            {i > 0 && (
-              <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pt-10 pb-3.5 text-[13px] text-white/90">
-                {img.alt}
-              </figcaption>
+        {slides.map((s, i) => (
+          <figure key={s.src} className="relative size-full shrink-0 snap-center">
+            {s.kind === "video" ? (
+              <VideoSlide name={name} video={s} active={i === index} />
+            ) : (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={s.src}
+                  alt={s.alt}
+                  loading={i <= 1 ? "eager" : "lazy"}
+                  draggable={false}
+                  className={cn("size-full select-none", s.fit === "contain" ? "object-contain" : "object-cover")}
+                />
+                {s.caption && (
+                  <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pt-10 pb-3.5 text-[13px] text-white/90">
+                    {s.alt}
+                  </figcaption>
+                )}
+              </>
             )}
           </figure>
         ))}
@@ -173,8 +242,8 @@ function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
       {many && (
         <>
           {[
-            { dir: -1, Icon: ChevronLeft, side: "left-3", label: "Previous picture" },
-            { dir: 1, Icon: ChevronRight, side: "right-3", label: "Next picture" },
+            { dir: -1, Icon: ChevronLeft, side: "left-3", label: "Previous" },
+            { dir: 1, Icon: ChevronRight, side: "right-3", label: "Next" },
           ].map(({ dir, Icon, side, label }) => (
             <button
               key={dir}
@@ -189,14 +258,14 @@ function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
               <Icon className="size-4" />
             </button>
           ))}
-          <div className="absolute right-4 bottom-4 flex gap-1.5" role="tablist" aria-label={`${name} pictures`}>
-            {images.map((img, i) => (
+          <div className="absolute right-4 bottom-4 flex gap-1.5" role="tablist" aria-label={`${name}: video and pictures`}>
+            {slides.map((s, i) => (
               <button
-                key={img.src}
+                key={s.src}
                 type="button"
                 role="tab"
                 aria-selected={i === index}
-                aria-label={`Picture ${i + 1} of ${images.length}`}
+                aria-label={s.kind === "video" ? "Video" : `Picture ${i + (slides[0].kind === "video" ? 0 : 1)}`}
                 onClick={() => go(i)}
                 className={cn(
                   "h-1.5 rounded-full transition-[width,background-color] duration-300",
@@ -309,14 +378,22 @@ function Panel({
   const d = projectDetails[p.slug];
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const images = useMemo(() => [{ src: p.image, alt: p.name }, ...d.gallery], [p, d]);
+  const slides = useMemo<Slide[]>(
+    () => [
+      ...(d.video ? [{ kind: "video" as const, ...d.video }] : []),
+      { kind: "image", src: p.image, alt: p.name },
+      ...d.gallery.map((g) => ({ kind: "image" as const, caption: true, ...g })),
+    ],
+    [p, d],
+  );
 
   // Escape closes; Tab stays inside; focus goes back to the card afterwards
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // (Escape in a fullscreen video only leaves fullscreen)
+      if (e.key === "Escape" && !document.fullscreenElement) {
         e.stopPropagation();
         onClose();
       }
@@ -324,7 +401,7 @@ function Panel({
       if (e.key === "/") e.stopPropagation();
       if (e.key === "Tab" && panel.current) {
         const focusable = [
-          ...panel.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])"),
+          ...panel.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), video[controls], [tabindex]:not([tabindex='-1'])"),
         ].filter((el) => el.offsetParent !== null);
         if (!focusable.length) return;
         const first = focusable[0];
@@ -370,7 +447,7 @@ function Panel({
         className="relative flex h-dvh w-full max-w-[980px] flex-col overflow-hidden border-border bg-surface shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)] outline-none sm:h-auto sm:max-h-[min(900px,92dvh)] sm:rounded-3xl sm:border"
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-          <Gallery name={p.name} images={images} />
+          <Gallery name={p.name} slides={slides} />
 
           <div className="grid gap-8 p-5 sm:p-7 md:grid-cols-[minmax(0,1fr)_250px] md:gap-10">
             <div className="min-w-0">
