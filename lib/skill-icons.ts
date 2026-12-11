@@ -1,7 +1,10 @@
 // Brand logos for skills.
-// Most come from Simple Icons (CC0). Azure's mark is from Devicon (MIT).
-// AWS and Unsloth are traced from the logo images Aayan supplied (lib/skill-icons-traced.ts).
+// Most come from Simple Icons (CC0). Azure's mark is from Devicon (MIT). Vertex AI uses the Google Cloud
+// mark (it's part of Google Cloud).
+// AWS, Unsloth and OpenAI are traced from the logo images Aayan supplied (lib/skill-icons-traced.ts).
 import {
+  siAnthropic,
+  siCloudflare,
   siDocker,
   siGooglecloud,
   siHuggingface,
@@ -16,7 +19,7 @@ import {
   siTensorflow,
   siVercel,
 } from "simple-icons";
-import { AWS, UNSLOTH } from "./skill-icons-traced";
+import { AWS, OPENAI, UNSLOTH } from "./skill-icons-traced";
 
 export type SkillIcon =
   | { kind: "svg"; path: string; viewBox: string; hex: string; fillRule?: "evenodd" }
@@ -40,6 +43,9 @@ export const skillIcons: Record<string, SkillIcon> = {
   Transformers: si(siHuggingface),
   Diffusers: si(siHuggingface),
   PEFT: si(siHuggingface),
+  OpenAI: { kind: "svg", path: OPENAI.path, viewBox: OPENAI.viewBox, hex: "000000", fillRule: "evenodd" },
+  Anthropic: si(siAnthropic),
+  "Vertex AI": si(siGooglecloud),
   Unsloth: { kind: "svg", path: UNSLOTH.path, viewBox: UNSLOTH.viewBox, hex: "16B88A", fillRule: "evenodd" },
   Python: si(siPython),
   NumPy: si(siNumpy),
@@ -51,6 +57,7 @@ export const skillIcons: Record<string, SkillIcon> = {
   Azure: { kind: "svg", path: AZURE_PATH, viewBox: "0 0 128 128", hex: "0078D4" },
   Vercel: si(siVercel),
   Supabase: si(siSupabase),
+  Cloudflare: si(siCloudflare),
 };
 
 const luminance = (hex: string) => {

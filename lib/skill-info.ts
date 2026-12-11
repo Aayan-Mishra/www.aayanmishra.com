@@ -137,6 +137,35 @@ export const skillInfo: Record<string, SkillInfo> = {
     href: "https://vercel.com",
     linkLabel: "vercel.com",
   },
+  Cloudflare: {
+    what: "A global network that sits in front of websites to make them fast and secure. Its servers in hundreds of cities can also run code and AI models close to visitors.",
+    uses: "Speeding up and protecting websites, hosting, running AI models near users.",
+    projects: [],
+    alsoIn: ["This website"], // the agent's backup AI runs on Cloudflare Workers AI
+    href: "https://www.cloudflare.com",
+    linkLabel: "cloudflare.com",
+  },
+  OpenAI: {
+    what: "The company behind ChatGPT. Developers use its API to build its GPT models into their own apps.",
+    uses: "Chatbots, writing and coding assistants, search, pulling data out of documents.",
+    projects: [],
+    href: "https://openai.com",
+    linkLabel: "openai.com",
+  },
+  Anthropic: {
+    what: "The AI company behind Claude. Developers use its API to build Claude into their own apps and agents.",
+    uses: "Assistants, coding agents, document analysis, customer support.",
+    projects: ["victor"],
+    href: "https://www.anthropic.com",
+    linkLabel: "anthropic.com",
+  },
+  "Vertex AI": {
+    what: "Google Cloud's platform for building with AI: it trains, hosts and runs models, including Google's Gemini.",
+    uses: "Adding AI features to apps, training custom models, serving models at scale.",
+    projects: ["victor"],
+    href: "https://cloud.google.com/vertex-ai",
+    linkLabel: "cloud.google.com/vertex-ai",
+  },
   Supabase: {
     what: "An open-source back end in a box: a database, user logins, file storage and an API, ready to use without running your own servers.",
     uses: "Sign-ups and logins, app data, file uploads, real-time features.",

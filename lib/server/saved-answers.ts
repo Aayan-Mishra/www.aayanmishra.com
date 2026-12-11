@@ -69,7 +69,8 @@ const SAVED: Record<Starter, SavedAnswer> = {
     text: () =>
       `Mostly Python and machine learning: **PyTorch**, with Hugging Face's **Transformers** and **Diffusers** for ` +
       `training and fine-tuning models, and **Unsloth** to make fine-tuning faster. On the infrastructure side he ` +
-      `works with Docker and all three major clouds.`,
+      `works with Docker and all three major clouds, and he builds on AI models from **OpenAI**, **Anthropic** and ` +
+      `Google's **Vertex AI**.`,
   },
 };
 

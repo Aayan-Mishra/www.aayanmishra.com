@@ -121,7 +121,7 @@ export const projects: Project[] = [
     name: "Victor Academy",
     period: "Aug 2025 — Present",
     summary: "An AI-powered education platform spanning high school to university.",
-    tags: ["Vertex AI", "Full-stack", "EdTech"],
+    tags: ["Vertex AI", "Anthropic", "Full-stack", "EdTech"],
     image: "/images/projects/victor.jpg",
     links: [
       { label: "Website", href: "https://victor.aayanmishra.com/" },
@@ -177,6 +177,7 @@ export const educationGroups = [
 
 export const skills: Record<string, string[]> = {
   "Machine learning": ["PyTorch", "TensorFlow", "Keras", "scikit-learn", "Transformers", "Diffusers", "PEFT", "Unsloth"],
+  "AI platforms": ["OpenAI", "Anthropic", "Vertex AI"],
   Data: ["Python", "NumPy", "Pandas", "Jupyter"],
-  "Cloud & infra": ["Docker", "GCP", "AWS", "Azure", "Vercel", "Supabase"],
+  "Cloud & infra": ["Docker", "GCP", "AWS", "Azure", "Vercel", "Supabase", "Cloudflare"],
 };

@@ -32,7 +32,7 @@ _Paid · Sydney_
 - An open-source search engine that runs locally with Ollama: an open alternative to Perplexity.
 
 ### [Victor Academy](https://victor.aayanmishra.com/), education platform | Aug 2025 – Present
-- An AI-powered learning platform spanning high school to university, built on Google Cloud's Vertex AI.
+- An AI-powered learning platform spanning high school to university, built on Google Cloud's Vertex AI and Anthropic's models.
 
 ### [Senna](https://senna.aayanmishra.com/), computer vision | Jun 2025 – Present
 - A compact model based on YOLOv11 that detects Formula 1 cars.
@@ -47,7 +47,8 @@ _Paid · Sydney_
 ## Skills
 **Machine learning:** PyTorch, TensorFlow, Keras, scikit-learn, Transformers, Diffusers, PEFT, Unsloth
 **Languages & data:** Python, C, NumPy, Pandas, Jupyter
-**Cloud & infrastructure:** Docker, Google Cloud, AWS, Azure, Vercel, Supabase
+**AI platforms:** OpenAI, Anthropic, Vertex AI
+**Cloud & infrastructure:** Docker, Google Cloud, AWS, Azure, Vercel, Supabase, Cloudflare
 
 ## Courses & Certificates
 ### CS50x, Harvard University | In progress
