@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MARK_REST, MARK_START, markOutline, type MarkMotion } from "@/lib/mark-path";
 import { cn } from "@/lib/utils";
 
-export type MarkState = "idle" | "ambient" | "thinking" | "searching" | "writing" | "stopped";
+export type MarkState = "idle" | "ambient" | "thinking" | "searching" | "writing" | "stopped" | "powering";
 
 /**
  * The assistant's mark: a soft, three-lobed ring with a hole in the middle.
@@ -13,6 +13,7 @@ export type MarkState = "idle" | "ambient" | "thinking" | "searching" | "writing
  *   searching -> the ring calms and the hole looks around, like it's reading
  *   writing   -> a softer shape with a steady wave running round the edge
  *   stopped   -> still, with the hole closed to a slit (cut short or failed)
+ *   powering  -> spins up fast, like an engine starting (the hidden "wake up" reply)
  *   ambient   -> a slow turn (welcome screen)
  *   idle      -> eases back to its resting shape and stops
  */
@@ -24,6 +25,7 @@ const MOTION: Record<MarkState, MarkMotion> = {
   searching: { ...MARK_REST, spin: 0.3, lobes: 0.1, hole: 0.78, look: 2.4 },
   writing: { ...MARK_REST, spin: 0.7, ripple: 0.035, core: 0.05, breathe: 0.012, lobes: 0.12 },
   stopped: { ...MARK_REST, lobes: 0.12, hole: 1.12, open: 0.2 },
+  powering: { ...MARK_REST, spin: 4.2, ripple: 0.03, core: 0.1, breathe: 0.05, lobes: 0.2 },
 };
 
 const KEYS = Object.keys(MARK_REST) as (keyof MarkMotion)[];

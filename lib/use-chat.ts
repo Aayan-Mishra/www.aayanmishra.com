@@ -5,6 +5,7 @@ import type { ChatEvent, ChatTurn } from "./chat-protocol";
 import type { EndReason } from "./safety";
 import { widgetForCalls, type WidgetSpec } from "./tool-widgets";
 import { uid } from "./utils";
+import { isWakeUp, WAKE_UP } from "./easter-egg";
 
 export type StepStatus = "running" | "done" | "cancelled";
 
@@ -38,6 +39,10 @@ export type AssistantMessage = {
   error?: string;
   /** the answer was saved ahead of time rather than generated */
   saved?: boolean;
+  /** the hidden "wake up" reply (lib/easter-egg.ts) */
+  egg?: boolean;
+  /** replaces "Thinking…" while it works */
+  status?: string;
   /** timings (ms since epoch) for the "generated in" stat */
   startedAt: number;
   firstTokenAt?: number;
@@ -223,6 +228,42 @@ export function useChat() {
     [patchMessage, patchSession],
   );
 
+  // The hidden "wake up" reply: played on the page, a few words at a time, like a saved answer.
+  const wakeUp = useCallback(
+    (sessionId: string, messageId: string) => {
+      const token: Token = { cancelled: false, sessionId, messageId, abort: new AbortController() };
+      tokenRef.current = token;
+      setBusy(true);
+      const patch = (fn: (m: AssistantMessage) => AssistantMessage) => {
+        if (!token.cancelled) patchMessage(sessionId, messageId, fn);
+      };
+      const [booting, online] = WAKE_UP.boot;
+      const words = WAKE_UP.reply.split(/(?<=\s)/);
+      patch((m) => ({ ...m, egg: true, status: booting }));
+      setTimeout(() => patch((m) => ({ ...m, status: online })), 1100);
+      words.forEach((_, i) =>
+        setTimeout(
+          () =>
+            patch((m) => ({
+              ...m,
+              phase: "streaming",
+              text: words.slice(0, i + 1).join(""),
+              firstTokenAt: m.firstTokenAt ?? Date.now(),
+            })),
+          2000 + i * 45,
+        ),
+      );
+      setTimeout(() => {
+        patch((m) => ({ ...m, phase: "done", saved: true, followUps: WAKE_UP.followUps, finishedAt: Date.now() }));
+        if (tokenRef.current === token) {
+          tokenRef.current = null;
+          setBusy(false);
+        }
+      }, 2000 + words.length * 45 + 100);
+    },
+    [patchMessage],
+  );
+
   const send = useCallback(
     (raw: string, opts?: { newSession?: boolean }) => {
       const text = raw.trim();
@@ -249,9 +290,10 @@ export function useChat() {
           messages: [...s.messages.map((m) => (m.role === "assistant" ? { ...m, followUps: [] } : m)), user, assistant],
         }));
       }
-      void run(sessionId, assistant.id, history);
+      if (isWakeUp(text)) wakeUp(sessionId, assistant.id);
+      else void run(sessionId, assistant.id, history);
     },
-    [activeId, sessions, run, patchSession],
+    [activeId, sessions, run, wakeUp, patchSession],
   );
 
   const stop = useCallback(() => {
@@ -282,9 +324,10 @@ export function useChat() {
       const sid = active.id;
       patchSession(sid, (s) => ({ ...s, messages: s.messages.map((m) => (m.id === messageId ? fresh : m)) }));
       // a fresh answer from the AI, even if the one being replaced was saved
-      void run(sid, fresh.id, history, true);
+      if (isWakeUp(history.at(-1)!.content)) wakeUp(sid, fresh.id);
+      else void run(sid, fresh.id, history, true);
     },
-    [active, run, patchSession],
+    [active, run, wakeUp, patchSession],
   );
 
   const newChat = useCallback(() => {

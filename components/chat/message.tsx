@@ -62,7 +62,7 @@ const formatMs = (ms: number) => {
 /** "Generated in 3.2s · first word 1.1s" (or "Saved answer, shown in 0.4s"): fades in while the
  *  pointer is on the actions row. */
 function GenerationStat({ m }: { m: AssistantMessage }) {
-  if (!m.finishedAt) return null;
+  if (!m.finishedAt || m.egg) return null; // no timings under the hidden reply
   const total = m.finishedAt - m.startedAt;
   const first = m.firstTokenAt ? m.firstTokenAt - m.startedAt : null;
   return (
@@ -145,8 +145,10 @@ export function AssistantTurn({
   onRegenerate?: () => void;
   onFollowUp: (q: string) => void;
 }) {
-  const markState: MarkState =
-    m.phase === "thinking"
+  const powering = m.egg && m.phase === "thinking";
+  const markState: MarkState = powering
+    ? "powering"
+    : m.phase === "thinking"
       ? "thinking"
       : m.phase === "tools"
         ? "searching"
@@ -162,9 +164,15 @@ export function AssistantTurn({
       transition={{ duration: 0.35, delay: 0.08, ease }}
       className="flex gap-3.5"
     >
-      <MarkAvatar state={markState} className="mt-0.5" />
+      <MarkAvatar
+        state={markState}
+        className={cn(
+          "mt-0.5 transition-[color,filter] duration-700",
+          powering && "text-[#E3A83A] drop-shadow-[0_0_6px_rgba(227,168,58,0.65)]",
+        )}
+      />
       <div className="min-w-0 flex-1 space-y-3">
-        <ToolSteps steps={m.steps} phase={m.phase} />
+        <ToolSteps steps={m.steps} phase={m.phase} status={m.status} mono={m.egg} />
 
         {m.text && <Markdown text={m.text} streaming={m.phase === "streaming"} />}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUpRight, Briefcase, Cpu, FolderGit2, Hammer, Plus, ShieldX } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { starterPrompts } from "@/lib/starters";
@@ -163,6 +163,7 @@ function Thread({
   onFollowUp: (q: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const still = useReducedMotion();
   const contentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
@@ -207,8 +208,23 @@ function Thread({
     setAtBottom(near || stick.current);
   };
 
+  // the hidden "wake up" reply dims the edges of the screen while the mark powers up
+  const poweringUp = session.messages.some((m) => m.role === "assistant" && m.egg && m.phase === "thinking");
+
   return (
     <div className="relative min-h-0 flex-1">
+      <AnimatePresence>
+        {poweringUp && !still && (
+          <motion.div
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.45))]"
+          />
+        )}
+      </AnimatePresence>
       <div ref={scrollRef} onScroll={onScroll} className="scroll-thin h-full overflow-y-auto">
         <div ref={contentRef} className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 pt-8 pb-48">
           {session.messages.map((m, i) =>

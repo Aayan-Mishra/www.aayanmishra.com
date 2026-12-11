@@ -11,7 +11,19 @@ import { TextShimmer, ease } from "../ui/primitives";
  * Agent "chain of thought": shows each tool call live, then folds into a
  * one-line summary once the answer starts streaming (click to re-open).
  */
-export function ToolSteps({ steps, phase }: { steps: Step[]; phase: Phase }) {
+export function ToolSteps({
+  steps,
+  phase,
+  status,
+  mono,
+}: {
+  steps: Step[];
+  phase: Phase;
+  /** replaces "Thinking…" */
+  status?: string;
+  /** set the working line in monospace */
+  mono?: boolean;
+}) {
   const working = phase === "thinking" || phase === "tools";
   const [open, setOpen] = useState(working);
   const wasWorking = useRef(working);
@@ -41,13 +53,15 @@ export function ToolSteps({ steps, phase }: { steps: Step[]; phase: Phase }) {
         <AnimatePresence mode="wait" initial={false}>
           {working ? (
             <motion.span
-              key={current ? current.id : phase}
+              key={current ? current.id : `${phase}:${status ?? ""}`}
               initial={{ opacity: 0, y: 4, filter: "blur(4px)" }}
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               exit={{ opacity: 0, y: -4, filter: "blur(4px)" }}
               transition={{ duration: 0.25 }}
             >
-              <TextShimmer>{phase === "thinking" ? "Thinking…" : current ? `${current.label}…` : "Working…"}</TextShimmer>
+              <TextShimmer className={cn(mono && "font-mono text-[13px]")}>
+                {phase === "thinking" ? (status ?? "Thinking…") : current ? `${current.label}…` : "Working…"}
+              </TextShimmer>
             </motion.span>
           ) : (
             <motion.span
