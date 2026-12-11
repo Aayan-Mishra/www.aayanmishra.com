@@ -5,7 +5,7 @@
 import { projects, skills } from "./portfolio";
 import { skillInfo, skillTermId } from "./skill-info";
 
-export type GlossaryArt = "machine-learning" | "transformers" | "diffusion" | "mclaren";
+export type GlossaryArt = "machine-learning" | "transformers" | "diffusion" | "mclaren" | "super-hornet";
 
 export type GlossaryEntry = {
   /** small label above the title */
@@ -69,6 +69,20 @@ export const glossary: Record<string, GlossaryEntry> = {
     linkLabel: "mclaren.com/racing",
     art: "mclaren",
     accent: "#FF8000",
+  },
+  "super-hornet": {
+    eyebrow: "Aviation · My favourite plane",
+    title: "Boeing F/A-18E/F Super Hornet",
+    body:
+      "A twin-engine fighter built to launch from and land on aircraft carriers. It flies with the US Navy and, closer to home, the Royal Australian Air Force, and it was the star jet of Top Gun: Maverick.",
+    facts: [
+      { label: "First flight", value: "1995" },
+      { label: "Top speed", value: "Mach 1.8" },
+    ],
+    href: "https://en.wikipedia.org/wiki/Boeing_F/A-18E/F_Super_Hornet",
+    linkLabel: "Read more on Wikipedia",
+    art: "super-hornet",
+    accent: "#6F8FB3",
   },
 };
 

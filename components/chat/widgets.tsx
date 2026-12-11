@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/blog-date";
 import type { BlogCardPost, WidgetSpec } from "@/lib/tool-widgets";
 import {
   education,
+  educationGroups,
   events,
   experience,
   profile,
@@ -209,29 +210,39 @@ function SkillsWidget() {
 }
 
 function EducationWidget() {
+  let k = 0;
   return (
-    <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
-      {education.map((e, i) => (
-        <motion.a
-          key={e.title}
-          {...item(i)}
-          href={e.href}
-          target="_blank"
-          rel="noreferrer"
-          className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
-        >
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border">
-            {e.org[0]}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{e.title}</p>
-            <p className="text-xs text-muted-foreground">
-              {e.org} · {e.period}
-            </p>
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+      {educationGroups
+        .filter((g) => g.items.length > 0)
+        .map((g, gi) => (
+          <div key={g.label} className={cn(gi > 0 && "border-t border-border")}>
+            <p className="px-4 pt-3 pb-1 text-xs font-medium text-subtle">{g.label}</p>
+            <div className="divide-y divide-border">
+              {g.items.map((e) => (
+                <motion.a
+                  key={e.title}
+                  {...item(k++)}
+                  href={e.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border">
+                    {e.org[0]}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{e.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {e.org} · {e.period}
+                    </p>
+                  </div>
+                  <ArrowUpRight className="size-4 shrink-0 text-subtle transition group-hover:text-foreground" />
+                </motion.a>
+              ))}
+            </div>
           </div>
-          <ArrowUpRight className="size-4 shrink-0 text-subtle transition group-hover:text-foreground" />
-        </motion.a>
-      ))}
+        ))}
     </div>
   );
 }
@@ -382,7 +393,7 @@ function ProfileWidget() {
   const stats = [
     { n: projects.length, label: "Projects" },
     { n: publications.length, label: "Research" },
-    { n: education.length, label: "Certificates" },
+    { n: education.filter((e) => e.kind === "certificate").length, label: "Certificates" },
   ];
   return (
     <motion.div {...item(0)} className="overflow-hidden rounded-2xl border border-border bg-surface">

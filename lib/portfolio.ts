@@ -10,7 +10,7 @@ export const profile = {
   role: "Robotics · Software · Science & Technology",
   avatar: "/images/avatar.jpg",
   // [[id|label]] links a term to its preview card (lib/glossary.ts)
-  bio: "I work across robotics, software and science & technology, and most of my time goes into [[machine-learning|machine learning]]. I fine-tune and build [[transformers|transformers]] for language and [[diffusion|diffusion]] models for images, and I contribute to open research as an Open Science Research Engineer at Cohere Labs. Whether it's training a model, making one faster, or building something entirely new, I'm always exploring. When I'm not coding, you'll probably find me watching [[formula-one|Formula One]].",
+  bio: "I work across robotics, software and science & technology, and most of my time goes into [[machine-learning|machine learning]]. I fine-tune and build [[transformers|transformers]] for language and [[diffusion|diffusion]] models for images, and I contribute to open research as an Open Science Research Engineer at Cohere Labs. Whether it's training a model, making one faster, or building something entirely new, I'm always exploring. When I'm not coding, you'll probably find me watching [[formula-one|Formula One]] or reading up on my favourite plane, the [[super-hornet|F/A-18 Super Hornet]].",
   links: {
     github: "https://github.com/Aayan-Mishra",
     linkedin: "https://www.linkedin.com/in/mishraayan/",
@@ -142,13 +142,22 @@ export const publications = [
   },
 ];
 
-export const education = [
-  { title: "CS50x: Introduction to Computer Science", org: "Harvard University", period: "2026 — Present", href: "https://cs50.harvard.edu/x/2026/" },
-  { title: "Claude Code in Action", org: "Anthropic", period: "2026", href: "https://verify.skilljar.com/c/zeia6huuexu4" },
-  { title: "LLM Course", org: "Hugging Face", period: "2025", href: "https://huggingface.co/learn/llm-course" },
-  { title: "Introduction to Artificial Intelligence", org: "TAFE NSW", period: "2025", href: "/tafe-ai-microskill.pdf" },
-  { title: "Building Neural Networks with PyTorch", org: "CodeSignal", period: "2024 — 2025", href: "https://codesignal.com/learn/certificates/cm4f4plwd000cmgla9jg5zfv6/course-paths/41" },
-  { title: "Python Developer", org: "Sololearn", period: "2024 — 2025", href: "https://www.sololearn.com/certificates/CC-HIOWA4X8" },
+// kind "education" (e.g. a university) shows under Education, "certificate" under Certificates.
+// Education is empty for now, so the page shows a placeholder there.
+export type EducationKind = "education" | "certificate";
+export const education: { kind: EducationKind; title: string; org: string; period: string; href: string }[] = [
+  { kind: "certificate", title: "CS50x: Introduction to Computer Science", org: "Harvard University", period: "2026 — Present", href: "https://cs50.harvard.edu/x/2026/" },
+  { kind: "certificate", title: "Claude Code in Action", org: "Anthropic", period: "2026", href: "https://verify.skilljar.com/c/zeia6huuexu4" },
+  { kind: "certificate", title: "LLM Course", org: "Hugging Face", period: "2025", href: "https://huggingface.co/learn/llm-course" },
+  { kind: "certificate", title: "Introduction to Artificial Intelligence", org: "TAFE NSW", period: "2025", href: "/tafe-ai-microskill.pdf" },
+  { kind: "certificate", title: "Building Neural Networks with PyTorch", org: "CodeSignal", period: "2024 — 2025", href: "https://codesignal.com/learn/certificates/cm4f4plwd000cmgla9jg5zfv6/course-paths/41" },
+  { kind: "certificate", title: "Python Developer", org: "Sololearn", period: "2024 — 2025", href: "https://www.sololearn.com/certificates/CC-HIOWA4X8" },
+];
+
+/** Education and certificates as the two columns the page shows. */
+export const educationGroups = [
+  { label: "Education", items: education.filter((e) => e.kind === "education") },
+  { label: "Certificates", items: education.filter((e) => e.kind === "certificate") },
 ];
 
 export const skills: Record<string, string[]> = {

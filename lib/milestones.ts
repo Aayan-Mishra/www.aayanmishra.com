@@ -26,6 +26,8 @@ export type Milestone = {
   href?: string;
   image?: string;
   initial?: string;
+  /** a more specific label than the kind's, e.g. "School" */
+  tag?: string;
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -90,7 +92,7 @@ export function milestones(include: readonly TimelineKind[] = TIMELINE_KINDS): M
   if (want.has("education"))
     for (const c of education) {
       const { start, ongoing } = parsePeriod(c.period);
-      list.push({ id: `c-${c.title}`, kind: "education", title: c.title, subtitle: c.org, start, ongoing, dateLabel: label(c.period), href: c.href, initial: c.org[0] });
+      list.push({ id: `c-${c.title}`, kind: "education", title: c.title, subtitle: c.org, start, ongoing, dateLabel: label(c.period), href: c.href, initial: c.org[0], tag: c.kind[0].toUpperCase() + c.kind.slice(1) });
     }
 
   // newest first; when only the year is known, it goes after that year's dated items

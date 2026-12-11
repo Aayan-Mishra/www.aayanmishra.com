@@ -4,7 +4,7 @@ import { motion, useScroll, useSpring } from "motion/react";
 import { ArrowUpRight, Award, FileText, Mail } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
-  education,
+  educationGroups,
   events,
   experience,
   profile,
@@ -243,20 +243,35 @@ export function ClassicView({
           </Section>
 
           <Section id="education" index={4} title="Education & certificates">
-            <div className="relative ml-1.5 border-l border-border">
-              {education.map((e, i) => (
-                <BlurFade inView delay={i * 0.05} key={e.title} className="relative pb-6 pl-6 last:pb-0">
-                  <span className="absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-background ring-[1.5px] ring-foreground/40" />
-                  <a href={e.href} target="_blank" rel="noreferrer" className="group block">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                      <p className="font-medium decoration-border-strong underline-offset-4 group-hover:underline">
-                        {e.title}
-                      </p>
-                      <span className="text-xs text-subtle">{e.period}</span>
+            <div className="grid gap-10 sm:grid-cols-2 sm:gap-8">
+              {educationGroups.map((g, gi) => (
+                <div key={g.label}>
+                  <BlurFade inView delay={gi * 0.05}>
+                    <p className="mb-4 text-xs font-medium text-subtle">{g.label}</p>
+                  </BlurFade>
+                  {g.items.length === 0 ? (
+                    // nothing to list yet (university goes here later)
+                    <BlurFade inView delay={gi * 0.05}>
+                      <div className="grid h-28 place-items-center rounded-xl border border-dashed border-border-strong text-sm text-subtle">
+                        Coming soon
+                      </div>
+                    </BlurFade>
+                  ) : (
+                    <div className="relative ml-1.5 border-l border-border">
+                      {g.items.map((e, i) => (
+                        <BlurFade inView delay={gi * 0.05 + i * 0.05} key={e.title} className="relative pb-6 pl-6 last:pb-0">
+                          <span className="absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-background ring-[1.5px] ring-foreground/40" />
+                          <a href={e.href} target="_blank" rel="noreferrer" className="group block">
+                            <p className="font-medium decoration-border-strong underline-offset-4 group-hover:underline">{e.title}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {e.org} · {e.period}
+                            </p>
+                          </a>
+                        </BlurFade>
+                      ))}
                     </div>
-                    <p className="text-sm text-muted-foreground">{e.org}</p>
-                  </a>
-                </BlurFade>
+                  )}
+                </div>
               ))}
             </div>
           </Section>

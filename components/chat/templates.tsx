@@ -217,7 +217,7 @@ export function Timeline({ include }: { include?: TimelineKind[] }) {
                       <span className="shrink-0 text-xs text-subtle tabular-nums">{m.dateLabel}</span>
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                      <span className="text-foreground/70">{KIND_LABEL[m.kind]}</span>
+                      <span className="text-foreground/70">{m.tag ?? KIND_LABEL[m.kind]}</span>
                       <span className="mx-1.5 text-subtle">·</span>
                       {m.subtitle}
                     </p>

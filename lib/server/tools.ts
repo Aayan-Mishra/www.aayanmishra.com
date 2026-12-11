@@ -86,7 +86,7 @@ const TOOLS: Record<string, ToolDef> = {
     }),
   },
   get_skills: {
-    description: "Technical skills.",
+    description: "Technical skills: what each one is and which of his projects use it.",
     parameters: noArgs,
     label: () => "Checking skills",
     doneLabel: () => "Checked skills",
@@ -108,7 +108,7 @@ const TOOLS: Record<string, ToolDef> = {
     }),
   },
   get_education: {
-    description: "Courses and certificates.",
+    description: "His education and certificates.",
     parameters: noArgs,
     label: () => "Reading education",
     doneLabel: () => "Read education",
@@ -170,7 +170,7 @@ const TOOLS: Record<string, ToolDef> = {
     doneLabel: () => "Built timeline",
     run: (args) => {
       const include = Array.isArray(args.include) ? args.include.filter(isTimelineKind) : [];
-      const list = milestones(include).map((m) => ({ when: m.dateLabel, kind: KIND_LABEL[m.kind], title: m.title, detail: m.subtitle }));
+      const list = milestones(include).map((m) => ({ when: m.dateLabel, kind: m.tag ?? KIND_LABEL[m.kind], title: m.title, detail: m.subtitle }));
       return { result: list, meta: `${list.length} milestones` };
     },
   },

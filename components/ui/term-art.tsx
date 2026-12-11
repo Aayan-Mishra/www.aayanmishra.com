@@ -10,6 +10,7 @@ import { SkillLogo } from "./skill-chip";
 /** Small animated illustration on the side of a term's preview card. */
 export function TermArt({ art }: { art: GlossaryArt }) {
   if (art === "mclaren") return <McLarenArt />;
+  if (art === "super-hornet") return <HornetArt />;
   return (
     <div className="absolute inset-0 grid place-items-center bg-muted/40 text-foreground">
       {art === "machine-learning" && <LearnArt />}
@@ -361,6 +362,27 @@ function DiffusionArt() {
         {state.step === 0 ? "denoised" : `step ${STEPS - state.step}/${STEPS}`}
       </text>
     </svg>
+  );
+}
+
+/* Super Hornet: a photo of one in flight, on a panel the same blue as its sky so the photo's
+   edges disappear. */
+function HornetArt() {
+  const still = useReducedMotion();
+  return (
+    <div
+      className="absolute inset-0 flex items-center justify-center overflow-hidden"
+      style={{ background: "linear-gradient(#99B0D2, #97AACA)" }}
+    >
+      <motion.img
+        src="/images/super-hornet.webp"
+        alt="An F/A-18F Super Hornet in flight"
+        className="max-h-full max-w-full scale-[1.15] [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]"
+        initial={still ? false : { x: 20, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ delay: 0.1, type: "spring", bounce: 0.15, duration: 0.7 }}
+      />
+    </div>
   );
 }
 
