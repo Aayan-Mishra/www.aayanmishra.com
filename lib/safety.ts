@@ -38,6 +38,6 @@ export const SAFETY_POLICY = `A few kinds of message need special handling, and 
 When you end a conversation, add one calm sentence saying it's over.`;
 
 export const endReasonCopy: Record<EndReason, string> = {
-  abuse: "The AI ended this chat after abusive messages.",
-  security: "The AI ended this chat after messages that looked like a security risk.",
+  abuse: "The agent ended this chat after abusive messages.",
+  security: "The agent ended this chat after messages that looked like a security risk.",
 };

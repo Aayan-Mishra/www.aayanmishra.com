@@ -5,7 +5,7 @@
 import { projects, skills } from "./portfolio";
 import { skillInfo, skillTermId } from "./skill-info";
 
-export type GlossaryArt = "machine-learning" | "transformers" | "diffusion" | "mclaren" | "super-hornet";
+export type GlossaryArt = "machine-learning" | "transformers" | "diffusion" | "mclaren" | "super-hornet" | "sydney";
 
 export type GlossaryEntry = {
   /** small label above the title */
@@ -19,6 +19,8 @@ export type GlossaryEntry = {
   art?: GlossaryArt;
   /** brand colour for the link underline and accents */
   accent?: string;
+  /** photographers to credit, as their licences ask (each links to the photo's page) */
+  credits?: { name: string; license: string; href: string }[];
   skill?: {
     name: string;
     /** projects of his that use it, linked to the project's first link */
@@ -83,6 +85,24 @@ export const glossary: Record<string, GlossaryEntry> = {
     linkLabel: "Read more on Wikipedia",
     art: "super-hornet",
     accent: "#6F8FB3",
+  },
+  sydney: {
+    eyebrow: "Home · Where I'm based",
+    title: "Sydney, Australia",
+    body:
+      "The capital of New South Wales, built around one of the world's great natural harbours. Home to the Opera House, the Harbour Bridge and Barangaroo, an old container wharf that's now waterfront parkland and some of the city's tallest towers.",
+    facts: [
+      { label: "Opera House", value: "Opened 1973" },
+      { label: "Harbour Bridge", value: "Opened 1932" },
+    ],
+    href: "https://en.wikipedia.org/wiki/Sydney",
+    linkLabel: "Read more on Wikipedia",
+    art: "sydney",
+    accent: "#4A90C8",
+    credits: [
+      { name: "Nikpantera", license: "CC BY 4.0", href: "https://commons.wikimedia.org/wiki/File:Barangaroo_and_Darling_Harbour_night_view.png" },
+      { name: "Benh Lieu Song", license: "CC BY-SA 4.0", href: "https://commons.wikimedia.org/wiki/File:Sydney_Opera_House_and_Harbour_Bridge_Dusk_(3)_2019-06-21.jpg" },
+    ],
   },
 };
 

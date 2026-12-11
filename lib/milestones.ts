@@ -82,12 +82,12 @@ export function milestones(include: readonly TimelineKind[] = TIMELINE_KINDS): M
   if (want.has("experience"))
     for (const e of experience) {
       const { start, ongoing } = parsePeriod(e.period);
-      list.push({ id: `x-${e.company}`, kind: "experience", title: e.role, subtitle: e.company, start, ongoing, dateLabel: label(e.period), href: e.href, image: e.logo });
+      list.push({ id: `x-${e.company}`, kind: "experience", title: e.role, subtitle: e.company, start, ongoing, dateLabel: label(e.period), href: e.href, image: e.logo, tag: e.type });
     }
   if (want.has("events"))
     for (const ev of events) {
       const start = parseWhen(ev.date) ?? { y: 0, m: null };
-      list.push({ id: `e-${ev.title}`, kind: "events", title: ev.title.replace(/\s+—\s+.*$/, ""), subtitle: ev.location, start, ongoing: false, dateLabel: fmt(start), href: ev.href });
+      list.push({ id: `e-${ev.title}`, kind: "events", title: ev.title.replace(/\s+—\s+.*$/, ""), subtitle: ev.location, start, ongoing: false, dateLabel: fmt(start), href: ev.href, tag: ev.tag });
     }
   if (want.has("education"))
     for (const c of education) {

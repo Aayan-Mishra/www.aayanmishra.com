@@ -57,7 +57,7 @@ function ProjectCard({ p, onAskAI }: { p: Project; onAskAI: (prompt: string) => 
             onClick={() => onAskAI(`Tell me about ${p.name}`)}
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground opacity-100 transition hover:border-border-strong hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
           >
-            <Mark className="size-3" /> Ask AI
+            <Mark className="size-3" /> Ask my agent
           </button>
         </div>
       </div>

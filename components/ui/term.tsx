@@ -232,6 +232,25 @@ export function Term({ id, children, className }: { id: string; children: React.
                       {entry.linkLabel}
                       <ArrowUpRight className="size-3 transition-transform group-hover/link:translate-x-px group-hover/link:-translate-y-px" />
                     </a>
+                    {entry.credits && (
+                      <p className="mt-2 text-[10.5px] leading-4 text-subtle">
+                        Photos:{" "}
+                        {entry.credits.map((c, i) => (
+                          <Fragment key={c.href}>
+                            {i > 0 && ", "}
+                            <a
+                              href={c.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline decoration-border underline-offset-2 transition-colors hover:text-muted-foreground"
+                            >
+                              {c.name}
+                            </a>{" "}
+                            ({c.license})
+                          </Fragment>
+                        ))}
+                      </p>
+                    )}
                   </div>
                   <div
                     className={cn(

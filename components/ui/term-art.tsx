@@ -11,6 +11,7 @@ import { SkillLogo } from "./skill-chip";
 export function TermArt({ art }: { art: GlossaryArt }) {
   if (art === "mclaren") return <McLarenArt />;
   if (art === "super-hornet") return <HornetArt />;
+  if (art === "sydney") return <SydneyArt />;
   return (
     <div className="absolute inset-0 grid place-items-center bg-muted/40 text-foreground">
       {art === "machine-learning" && <LearnArt />}
@@ -362,6 +363,39 @@ function DiffusionArt() {
         {state.step === 0 ? "denoised" : `step ${STEPS - state.step}/${STEPS}`}
       </text>
     </svg>
+  );
+}
+
+/* Sydney: two photos of the harbour that take turns. `position` keeps the landmark in view when
+   the photo is cropped to the card's tall side panel. */
+const SYDNEY = [
+  { src: "/images/sydney-barangaroo.webp", alt: "Barangaroo's towers lit up at night across the harbour", position: "33% 50%" },
+  { src: "/images/sydney-harbour.webp", alt: "The Sydney Opera House and Harbour Bridge at dusk", position: "24% 50%" },
+];
+
+function SydneyArt() {
+  const still = useReducedMotion();
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    const id = setInterval(() => setShown((i) => (i + 1) % SYDNEY.length), 4500);
+    return () => clearInterval(id);
+  }, [still]);
+  return (
+    <div className="absolute inset-0 bg-[#0B1424]">
+      {SYDNEY.map((p, i) => (
+        <motion.img
+          key={p.src}
+          src={p.src}
+          alt={p.alt}
+          className="absolute inset-0 size-full object-cover"
+          style={{ objectPosition: p.position }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: i === shown ? 1 : 0 }}
+          transition={{ duration: still ? 0 : 1.2, ease: "easeInOut" }}
+        />
+      ))}
+    </div>
   );
 }
 

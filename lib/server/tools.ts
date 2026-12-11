@@ -73,7 +73,7 @@ const TOOLS: Record<string, ToolDef> = {
     },
   },
   get_experience: {
-    description: "Work experience and events.",
+    description: "Work experience (type says whether each role is paid or volunteer) and events he was invited to.",
     parameters: noArgs,
     label: () => "Reading experience",
     doneLabel: () => "Read experience",

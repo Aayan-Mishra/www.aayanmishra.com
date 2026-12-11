@@ -17,7 +17,7 @@ import {
   type Project,
 } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
-import { GithubIcon, LinkedinIcon, RoleLine, XIcon, ease } from "../ui/primitives";
+import { GithubIcon, LinkedinIcon, RoleLine, Tag, XIcon, ease } from "../ui/primitives";
 import { SkillChip } from "../ui/skill-chip";
 import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
@@ -143,12 +143,14 @@ function ExperienceWidget() {
           href={e.href}
           target="_blank"
           rel="noreferrer"
-          className="group flex gap-3.5 p-4 transition-colors hover:bg-muted/50"
+          className={cn("group flex gap-3.5 p-4 transition-colors", i > 0 && "border-t border-border", e.href && "hover:bg-muted/50")}
         >
           <img src={e.logo} alt="" className="size-10 shrink-0 rounded-xl object-cover ring-1 ring-border" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="font-medium">{e.role}</p>
+              <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                {e.role} <Tag>{e.type}</Tag>
+              </p>
               <span className="text-xs text-subtle">{e.period}</span>
             </div>
             <p className="text-sm text-muted-foreground">{e.company}</p>
@@ -159,7 +161,7 @@ function ExperienceWidget() {
       {events.map((ev, i) => (
         <motion.a
           key={ev.title}
-          {...item(i + 1)}
+          {...item(experience.length + i)}
           href={ev.href}
           target="_blank"
           rel="noreferrer"
@@ -170,7 +172,9 @@ function ExperienceWidget() {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="font-medium">{ev.title}</p>
+              <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                {ev.title} <Tag>{ev.tag}</Tag>
+              </p>
               <span className="text-xs text-subtle">{ev.date}</span>
             </div>
             <p className="text-sm text-muted-foreground">{ev.location}</p>

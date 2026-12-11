@@ -1,6 +1,6 @@
 # aayanmishra.com
 
-My portfolio. By default it's a chat: ask about my work and an AI answers from the portfolio's own data, showing projects, experience and posts as cards. Regular mode is a classic one-page portfolio, and the blog is written in Markdown.
+My portfolio. By default it's a chat: ask about my work and an AI agent answers from the portfolio's own data, showing projects, experience and posts as cards. Regular mode is a classic one-page portfolio, and the blog is written in Markdown.
 
 ## How it works
 

@@ -5,7 +5,7 @@ import { Check, CircleAlert, Copy, CornerDownRight, RefreshCw, ThumbsDown, Thumb
 import { useState } from "react";
 import type { AssistantMessage, UserMessage } from "@/lib/use-chat";
 import { cn } from "@/lib/utils";
-import { MarkAvatar } from "../ui/mark";
+import { MarkAvatar, type MarkState } from "../ui/mark";
 import { ease } from "../ui/primitives";
 import { Markdown } from "./markdown";
 import { ToolSteps } from "./tool-steps";
@@ -145,7 +145,16 @@ export function AssistantTurn({
   onRegenerate?: () => void;
   onFollowUp: (q: string) => void;
 }) {
-  const markState = m.phase === "thinking" || m.phase === "tools" ? "thinking" : m.phase === "streaming" ? "streaming" : "idle";
+  const markState: MarkState =
+    m.phase === "thinking"
+      ? "thinking"
+      : m.phase === "tools"
+        ? "searching"
+        : m.phase === "streaming"
+          ? "writing"
+          : m.stopped || m.error
+            ? "stopped"
+            : "idle";
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}

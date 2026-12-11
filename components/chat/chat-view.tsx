@@ -56,7 +56,7 @@ export function ChatView({ chat }: { chat: ChatStore }) {
               </BlurFade>
 
               <h1 className="text-center text-3xl font-semibold tracking-tight sm:text-[2.5rem] sm:leading-[1.1]">
-                <TextReveal text={`Hi, I'm ${profile.firstName}'s AI.`} delay={0.1} />
+                <TextReveal text={`Hi, I'm ${profile.firstName}'s Agent.`} delay={0.1} />
               </h1>
               <BlurFade delay={0.4}>
                 <p className="mt-3 max-w-md text-center text-[15px] leading-6 text-muted-foreground">
@@ -107,7 +107,7 @@ export function ChatView({ chat }: { chat: ChatStore }) {
               <div className="pointer-events-auto mx-auto w-full max-w-2xl">
                 {session.ended ? <EndedNotice reason={session.ended.reason} onNewChat={chat.newChat} /> : composer}
                 <p className="mt-2 text-center text-[11px] text-subtle">
-                  AI answers are generated from Aayan&apos;s portfolio and may be imperfect.
+                  Answers are AI-generated from Aayan&apos;s portfolio and may be imperfect.
                 </p>
               </div>
             </div>
@@ -234,7 +234,7 @@ function Thread({
               <span className="h-px flex-1 bg-border" />
               <span className="inline-flex items-center gap-1.5">
                 <ShieldX className="size-3.5" />
-                Conversation ended by the AI
+                Conversation ended by the agent
               </span>
               <span className="h-px flex-1 bg-border" />
             </motion.div>

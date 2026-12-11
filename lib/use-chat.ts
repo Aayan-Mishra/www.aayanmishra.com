@@ -199,7 +199,7 @@ export function useChat() {
           }
         }
       } catch {
-        return fail("Couldn't reach the AI. Check your connection and try again.");
+        return fail("Couldn't reach the agent. Check your connection and try again.");
       }
       if (token.cancelled) return;
 

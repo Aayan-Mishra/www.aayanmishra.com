@@ -174,7 +174,7 @@ export function SidebarPanel({ mode, onModeChange, chat, activeSection, onNaviga
                             )}
                           >
                             {s.ended ? (
-                              <ShieldX className="size-3.5 shrink-0 opacity-60" aria-label="Ended by the AI" />
+                              <ShieldX className="size-3.5 shrink-0 opacity-60" aria-label="Ended by the agent" />
                             ) : (
                               <MessageSquare className="size-3.5 shrink-0 opacity-60" />
                             )}
@@ -248,7 +248,7 @@ export function SidebarPanel({ mode, onModeChange, chat, activeSection, onNaviga
         <Socials />
         <ThemeSwitch className="mx-0.5" />
         <p className="flex items-center gap-1.5 px-2 pt-0.5 text-[11px] text-subtle">
-          <Zap className="size-3" /> AI answers powered by Groq and Cloudflare
+          <Zap className="size-3" /> Agent powered by Groq and Cloudflare
         </p>
       </div>
     </div>

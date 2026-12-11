@@ -19,7 +19,7 @@ import { Mark } from "../ui/mark";
 import { SkillChip } from "../ui/skill-chip";
 import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
-import { BlurFade, GithubIcon, LinkedinIcon, RoleLine, TextReveal, XIcon, ease } from "../ui/primitives";
+import { BlurFade, GithubIcon, LinkedinIcon, RoleLine, Tag, TextReveal, XIcon, ease } from "../ui/primitives";
 
 function Section({
   id,
@@ -128,7 +128,7 @@ export function ClassicView({
                 className="group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:opacity-90"
               >
                 <Mark className="size-4 transition-transform duration-500 group-hover:-translate-y-px" />
-                Ask my AI
+                Ask my agent
               </button>
               <a
                 href={profile.links.resume}
@@ -161,7 +161,8 @@ export function ClassicView({
             </BlurFade>
           </header>
 
-          <Section id="experience" index={1} title="Experience">
+          <Section id="experience" index={1} title="Experience & events">
+            <p className="mb-4 text-xs font-medium text-subtle">Work</p>
             <div className="space-y-3">
               {experience.map((e, i) => (
                 <BlurFade inView delay={i * 0.06} key={e.company}>
@@ -169,12 +170,17 @@ export function ClassicView({
                     href={e.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="group flex gap-4 rounded-2xl border border-border bg-surface p-5 transition hover:border-border-strong"
+                    className={cn(
+                      "group flex gap-4 rounded-2xl border border-border bg-surface p-5 transition",
+                      e.href && "hover:border-border-strong",
+                    )}
                   >
                     <img src={e.logo} alt="" className="size-11 shrink-0 rounded-xl object-cover ring-1 ring-border" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <p className="font-medium">{e.company}</p>
+                        <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                          {e.company} <Tag>{e.type}</Tag>
+                        </p>
                         <span className="text-xs text-subtle">{e.period}</span>
                       </div>
                       <p className="text-sm text-muted-foreground">{e.role}</p>
@@ -183,6 +189,10 @@ export function ClassicView({
                   </a>
                 </BlurFade>
               ))}
+            </div>
+
+            <p className="mt-10 mb-4 text-xs font-medium text-subtle">Events</p>
+            <div className="space-y-3">
               {events.map((ev, i) => (
                 <BlurFade inView delay={0.08 + i * 0.06} key={ev.title}>
                   <a
@@ -196,7 +206,9 @@ export function ClassicView({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <p className="font-medium">{ev.title}</p>
+                        <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                          {ev.title} <Tag>{ev.tag}</Tag>
+                        </p>
                         <span className="text-xs text-subtle">{ev.date}</span>
                       </div>
                       <p className="text-sm text-muted-foreground">{ev.location}</p>
@@ -337,7 +349,7 @@ export function ClassicView({
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-8 text-xs text-subtle">
             <span>© {new Date().getFullYear()} {profile.name}</span>
             <button onClick={() => onAskAI("What is he building right now?")} className="inline-flex items-center gap-1.5 transition hover:text-foreground">
-              <Mark className="size-3" /> Prefer to just ask? Chat with my AI
+              <Mark className="size-3" /> Prefer to just ask? Chat with my agent
             </button>
           </footer>
         </div>

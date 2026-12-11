@@ -8,7 +8,7 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 const title = "Aayan Mishra — Robotics · Software · Science & Technology";
-const description = "Ask my AI anything about my work, research and projects.";
+const description = "Ask my agent anything about my work, research and projects.";
 
 // The preview image itself comes from app/opengraph-image.tsx.
 export const metadata: Metadata = {

@@ -10,7 +10,7 @@ export const profile = {
   role: "Robotics · Software · Science & Technology",
   avatar: "/images/avatar.jpg",
   // [[id|label]] links a term to its preview card (lib/glossary.ts)
-  bio: "I work across robotics, software and science & technology, and most of my time goes into [[machine-learning|machine learning]]. I fine-tune and build [[transformers|transformers]] for language and [[diffusion|diffusion]] models for images, and I contribute to open research as an Open Science Research Engineer at Cohere Labs. Whether it's training a model, making one faster, or building something entirely new, I'm always exploring. When I'm not coding, you'll probably find me watching [[formula-one|Formula One]] or reading up on my favourite plane, the [[super-hornet|F/A-18 Super Hornet]].",
+  bio: "Based in [[sydney|Sydney, Australia]], I work across robotics, software and science & technology, and most of my time goes into [[machine-learning|machine learning]]. I fine-tune and build [[transformers|transformers]] for language and [[diffusion|diffusion]] models for images, I worked as a software developer at Steam Explorers, and I volunteer with Cohere Labs as an Open Science Research Engineer, contributing to open research. Whether it's training a model, making one faster, or building something entirely new, I'm always exploring. When I'm not coding, you'll probably find me watching [[formula-one|Formula One]] or reading up on my favourite plane, the [[super-hornet|F/A-18 Super Hornet]].",
   links: {
     github: "https://github.com/Aayan-Mishra",
     linkedin: "https://www.linkedin.com/in/mishraayan/",
@@ -25,9 +25,12 @@ export const profile = {
 export type Experience = {
   company: string;
   role: string;
+  /** shown as a tag on the card */
+  type: "Paid" | "Volunteer";
   period: string;
   logo: string;
-  href: string;
+  /** the company's website; leave out if it has none */
+  href?: string;
   summary: string;
 };
 
@@ -35,17 +38,29 @@ export const experience: Experience[] = [
   {
     company: "Cohere Labs — Open Science",
     role: "Open Science Research Engineer",
+    type: "Volunteer",
     period: "May 2025 — Present",
     logo: "/images/cohere.png",
     href: "https://cohere.com/research/open-science",
     summary:
       "Contributed to Global MMLU Lite, a multilingual benchmark evaluating LLMs on reasoning and knowledge across languages. Focused on English → Odia translation, auditing items that didn't translate cleanly, and building scalable translation pipelines.",
   },
+  {
+    company: "Steam Explorers",
+    role: "Software Developer",
+    type: "Paid",
+    period: "Jan 2025 — Sep 2026",
+    logo: "/images/steam-explorers.webp",
+    summary:
+      "Helped develop and maintain the Steam Explorers website and platform, building and refining features, and looked after the computers used in their programs: servicing hardware and diagnosing and fixing hardware and software problems.",
+  },
 ];
 
+// Events he was invited to (not work experience)
 export const events = [
   {
     title: "AI Engineer Code Summit — Selected Attendee",
+    tag: "Invited",
     date: "November 2025",
     location: "The TimesCenter, New York",
     href: "https://www.ai.engineer/code",

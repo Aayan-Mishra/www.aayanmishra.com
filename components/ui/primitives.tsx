@@ -67,6 +67,20 @@ export function TextShimmer({ children, className }: { children: React.ReactNode
   return <span className={cn("text-shimmer", className)}>{children}</span>;
 }
 
+/** A small label on a card, e.g. "Paid", "Volunteer" or "Invited". */
+export function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full border border-border px-2 text-[11px] leading-[18px] font-medium text-muted-foreground",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 /** Icon button: flips light <-> dark with a circular reveal from the button. */
 export function ThemeToggle({ className }: { className?: string }) {
   const { dark, setTheme } = useTheme();
