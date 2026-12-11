@@ -1,0 +1,62 @@
+# Aayan Mishra
+Robotics · Software · Science & Technology
+Sydney, Australia · [me@aayanmishra.com](mailto:me@aayanmishra.com) · +61 467 198 777
+[aayanmishra.com](https://aayanmishra.com) · [linkedin.com/in/mishraayan](https://www.linkedin.com/in/mishraayan/) · [github.com/Aayan-Mishra](https://github.com/Aayan-Mishra) · [huggingface.co/Spestly](https://huggingface.co/Spestly)
+
+## Summary
+Student developer and machine learning researcher in Sydney. Builds and fine-tunes language and image models (Athena, OdysseyXL), contributes to open multilingual research with Cohere Labs, and worked as a paid software developer at Steam Explorers. Experienced in training and fine-tuning (SFT, LoRA, RLHF), evaluation, and shipping full-stack AI products.
+
+## Experience
+### Open Science Research Engineer, Cohere Labs | May 2025 – Present
+_Volunteer · Open Science program · Remote_
+- Contributed to Global MMLU Lite, a multilingual LLM benchmark, focusing on English-to-Odia translation: audited items that didn't translate cleanly and built scalable translation pipelines.
+- Researched multilingual preference reward models, adapting DPO, PPO and GRPO for native-language alignment.
+- Designed an evaluation interface in Streamlit for comparing model outputs across languages and reasoning chains.
+
+### Software Developer, Steam Explorers | Jan 2025 – Sep 2026
+_Paid · Sydney_
+- Helped develop and maintain the Steam Explorers website and platform, building and refining features.
+- Managed and serviced the computers used in their programs, diagnosing and resolving hardware and software issues.
+- Worked with minimal supervision, taking ownership of development and maintenance tasks through to completion.
+
+## Projects
+### [Athena](https://huggingface.co/collections/Spestly/athena-project-681857404c4a58f02fb32ad9), large language model | Jan 2025 – Present
+- Fine-tuned an instruction-following transformer for reasoning, alignment and agentic behaviour, built on Qwen 2.5 and DeepSeek-R1 distills, with Transformers, Unsloth and PEFT.
+- Used SFT, RLHF and preference modelling for multi-step tasks, and built tools to evaluate alignment.
+
+### [OdysseyXL](https://github.com/Aayan-Mishra/OdysseyXL/tree/main), image generation | Nov 2023 – Present
+- Led a family of Stable Diffusion XL fine-tunes focused on photorealism, prompt control and stylistic range.
+- Curated anatomy, environment and texture datasets, and trained with LoRA and DreamBooth.
+
+### [Maverick Search](https://github.com/Aayan-Mishra/Maverick-Search), AI search engine | Apr 2025 – Present
+- An open-source search engine that runs locally with Ollama: an open alternative to Perplexity.
+
+### [Victor Academy](https://victor.aayanmishra.com/), education platform | Aug 2025 – Present
+- An AI-powered learning platform spanning high school to university, built on Google Cloud's Vertex AI.
+
+### [Senna](https://senna.aayanmishra.com/), computer vision | Jun 2025 – Present
+- A compact model based on YOLOv11 that detects Formula 1 cars.
+
+## Research
+### Leveraging AI Model Systems to Transform Online Education: The Victor Academy Approach | In progress
+- How LLM systems can improve learner outcomes with adaptive assessment and personalised content.
+
+### Loom-V1: Enhancing Multilingual Language Models with GRPO | Planned
+- Improving multilingual LLMs with reinforcement learning, with students from UC Berkeley, UMD and IIT Jodhpur.
+
+## Skills
+**Machine learning:** PyTorch, TensorFlow, Keras, scikit-learn, Transformers, Diffusers, PEFT, Unsloth
+**Languages & data:** Python, C, NumPy, Pandas, Jupyter
+**Cloud & infrastructure:** Docker, Google Cloud, AWS, Azure, Vercel, Supabase
+
+## Courses & Certificates
+### CS50x, Harvard University | In progress
+### Claude Code in Action, Anthropic | 2026
+### LLM Course, Hugging Face | 2025
+### Intro to Artificial Intelligence, TAFE NSW | 2025
+### Neural Networks with PyTorch, CodeSignal | 2024 – 2025
+### Python Developer, Sololearn | 2024 – 2025
+
+## Events & Awards
+### AI Engineer Code Summit, New York: invited attendee | Nov 2025
+### Illumination League STEM Challenges, helped the school team win 2 of 5 challenges |

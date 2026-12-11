@@ -16,7 +16,7 @@ export const profile = {
     linkedin: "https://www.linkedin.com/in/mishraayan/",
     x: "https://x.com/Spestly",
     huggingface: "https://huggingface.co/Spestly",
-    resume: "/aayan-mishra-resume-v1.pdf",
+    resume: "/aayan-mishra-resume.pdf", // built from content/resume.md
     email: "me@aayanmishra.com",
     blog: "/blog", // this site's own blog (content/blog/)
   },

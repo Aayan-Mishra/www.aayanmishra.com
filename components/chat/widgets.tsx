@@ -383,7 +383,7 @@ function ResumeWidget() {
         <span className="absolute -bottom-1 -right-1.5 rounded bg-accent px-1 text-[9px] font-semibold text-accent-foreground">PDF</span>
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">aayan-mishra-resume-v1.pdf</p>
+        <p className="truncate text-sm font-medium">{profile.links.resume.split("/").pop()}</p>
         <p className="text-xs text-muted-foreground">Resume · Updated 2026</p>
       </div>
       <span className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium transition group-hover:bg-muted">

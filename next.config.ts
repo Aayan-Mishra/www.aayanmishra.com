@@ -42,7 +42,11 @@ const nextConfig: NextConfig = {
   // The AI's blog search (lib/server/blog-search.ts) reads content/blog/ while answering, so the
   // chat function has to ship with those files.
   outputFileTracingIncludes: {
-    "/api/chat": ["./content/blog/**/*"],
+    "/api/chat": ["./content/blog/**/*", "./content/resume.md"],
+  },
+  async redirects() {
+    // the old resume's address, in case it was shared before the rename
+    return [{ source: "/aayan-mishra-resume-v1.pdf", destination: "/aayan-mishra-resume.pdf", permanent: true }];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

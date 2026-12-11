@@ -7,6 +7,7 @@ My portfolio. By default it's a chat: ask about my work and an AI agent answers 
 - **Next.js** (App Router), deployed on Vercel.
 - **Chat:** `app/api/chat/route.ts` streams answers. The model calls tools (`lib/server/tools.ts`) that return slices of `lib/portfolio.ts`, so it can only answer from what's on the site. Groq answers first, with Cloudflare Workers AI as the backup.
 - **Blog search:** the AI searches the posts with a small BM25 search engine (`lib/server/blog-search.ts`).
+- **Resume:** `content/resume.md` is the source for both the PDF and the agent's `read_resume` tool. After editing it, rebuild the PDF with `python3 scripts/build-resume.py` (needs `pip install reportlab` and macOS's Times New Roman).
 - **Content:** projects, experience and skills live in `lib/portfolio.ts`. Posts are Markdown files in `content/blog/` (copy `_template.md` to start one).
 
 ## Running it

@@ -6,6 +6,7 @@ import { education, events, experience, profile, projects, publications, skills 
 import { END_CONVERSATION_TOOL, type EndReason } from "../safety";
 import { skillInfo } from "../skill-info";
 import { searchBlog } from "./blog-search";
+import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
 
@@ -132,11 +133,19 @@ const TOOLS: Record<string, ToolDef> = {
     }),
   },
   get_resume: {
-    description: "Resume link.",
+    description: "Link to his resume PDF, shown as a download card. Use when someone wants the resume itself.",
     parameters: noArgs,
     label: () => "Fetching resume",
     doneLabel: () => "Fetched resume",
     run: () => ({ result: { resume: profile.links.resume }, meta: "1 file" }),
+  },
+  read_resume: {
+    description:
+      "The full text of his resume: what he did in each role, how his projects were built, research collaborators, skills, certificates and events. Use it for details the other tools don't cover.",
+    parameters: noArgs,
+    label: () => "Reading resume",
+    doneLabel: () => "Read resume",
+    run: () => ({ result: { resume: resumeText(), pdf: profile.links.resume }, meta: "1 page" }),
   },
   compare_projects: {
     description: "Side-by-side comparison card of 2-3 projects.",
