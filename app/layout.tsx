@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SmoothCursor } from "@/components/ui/smooth-cursor";
 import { SITE_URL } from "@/lib/site";
+import { profile } from "@/lib/portfolio";
 import "./globals.css";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 const title = "Aayan Mishra — Robotics · Software · Science & Technology";
-const description = "Ask my agent anything about my work, research and projects.";
+const description = `Ask ${profile.agent}, my agent, anything about my work, research and projects.`;
 
 // The preview image itself comes from app/opengraph-image.tsx.
 export const metadata: Metadata = {

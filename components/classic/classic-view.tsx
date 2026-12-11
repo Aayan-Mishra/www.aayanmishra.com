@@ -128,7 +128,7 @@ export function ClassicView({
                 className="group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:opacity-90"
               >
                 <Mark className="size-4 transition-transform duration-500 group-hover:-translate-y-px" />
-                Ask my agent
+                Ask {profile.agent}, my agent
               </button>
               <a
                 href={profile.links.resume}
@@ -349,7 +349,7 @@ export function ClassicView({
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-8 text-xs text-subtle">
             <span>© {new Date().getFullYear()} {profile.name}</span>
             <button onClick={() => onAskAI("What is he building right now?")} className="inline-flex items-center gap-1.5 transition hover:text-foreground">
-              <Mark className="size-3" /> Prefer to just ask? Chat with my agent
+              <Mark className="size-3" /> Prefer to just ask? Chat with {profile.agent}, my agent
             </button>
           </footer>
         </div>

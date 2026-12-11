@@ -5,6 +5,8 @@
 // conversation as ended and refuses any further message to it (lib/server/guard.ts);
 // the locked composer in the browser is only the UI for that.
 
+import { profile } from "./portfolio";
+
 export type EndReason = "abuse" | "security";
 
 /** Tool definition in the OpenAI-compatible format Groq uses. */
@@ -38,6 +40,6 @@ export const SAFETY_POLICY = `A few kinds of message need special handling, and 
 When you end a conversation, add one calm sentence saying it's over.`;
 
 export const endReasonCopy: Record<EndReason, string> = {
-  abuse: "The agent ended this chat after abusive messages.",
-  security: "The agent ended this chat after messages that looked like a security risk.",
+  abuse: `${profile.agent} ended this chat after abusive messages.`,
+  security: `${profile.agent} ended this chat after messages that looked like a security risk.`,
 };

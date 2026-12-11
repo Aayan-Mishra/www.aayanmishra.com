@@ -55,8 +55,8 @@ export function ChatView({ chat }: { chat: ChatStore }) {
                 </motion.span>
               </BlurFade>
 
-              <h1 className="text-center text-3xl font-semibold tracking-tight sm:text-[2.5rem] sm:leading-[1.1]">
-                <TextReveal text={`Hi, I'm ${profile.firstName}'s Agent.`} delay={0.1} />
+              <h1 className="text-center text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem] sm:leading-[1.1]">
+                <TextReveal text={`Hi, I'm ${profile.agent}, ${profile.firstName}'s Agent.`} delay={0.1} />
               </h1>
               <BlurFade delay={0.4}>
                 <p className="mt-3 max-w-md text-center text-[15px] leading-6 text-muted-foreground">
@@ -250,7 +250,7 @@ function Thread({
               <span className="h-px flex-1 bg-border" />
               <span className="inline-flex items-center gap-1.5">
                 <ShieldX className="size-3.5" />
-                Conversation ended by the agent
+                Conversation ended by {profile.agent}
               </span>
               <span className="h-px flex-1 bg-border" />
             </motion.div>

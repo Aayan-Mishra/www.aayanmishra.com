@@ -6,6 +6,7 @@ import type { EndReason } from "./safety";
 import { widgetForCalls, type WidgetSpec } from "./tool-widgets";
 import { uid } from "./utils";
 import { isWakeUp, WAKE_UP } from "./easter-egg";
+import { profile } from "./portfolio";
 
 export type StepStatus = "running" | "done" | "cancelled";
 
@@ -204,7 +205,7 @@ export function useChat() {
           }
         }
       } catch {
-        return fail("Couldn't reach the agent. Check your connection and try again.");
+        return fail(`Couldn't reach ${profile.agent}. Check your connection and try again.`);
       }
       if (token.cancelled) return;
 

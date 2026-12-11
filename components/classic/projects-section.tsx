@@ -12,7 +12,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import type { Project } from "@/lib/portfolio";
+import { profile, type Project } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
 import { LinkRow, ProjectImage, Tags } from "../chat/card-parts";
 import { Mark } from "../ui/mark";
@@ -57,7 +57,7 @@ function ProjectCard({ p, onAskAI }: { p: Project; onAskAI: (prompt: string) => 
             onClick={() => onAskAI(`Tell me about ${p.name}`)}
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground opacity-100 transition hover:border-border-strong hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
           >
-            <Mark className="size-3" /> Ask my agent
+            <Mark className="size-3" /> Ask {profile.agent}
           </button>
         </div>
       </div>

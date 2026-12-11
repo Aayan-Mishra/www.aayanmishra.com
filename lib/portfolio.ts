@@ -5,6 +5,8 @@
 export const profile = {
   name: "Aayan Mishra",
   firstName: "Aayan",
+  /** the agent's name, shown when it introduces itself */
+  agent: "Bloom",
   handle: "Spestly",
   roles: ["Robotics", "Software", "Science & Technology"],
   role: "Robotics · Software · Science & Technology",

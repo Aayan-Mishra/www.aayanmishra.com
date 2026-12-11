@@ -12,6 +12,7 @@ import { allow, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
+import { profile } from "@/lib/portfolio";
 
 export const maxDuration = 60; // room for a short wait when Groq rate-limits
 
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
 
   if (!hasProvider()) {
     console.error("[chat] no AI provider key is set (GROQ_API_KEY or CLOUDFLARE_API_TOKEN)");
-    return errorJson(503, "The agent isn't set up yet. Please try again later.");
+    return errorJson(503, `${profile.agent} isn't set up yet. Please try again later.`);
   }
 
   const { conversationId, messages } = body;
@@ -289,7 +290,7 @@ export async function POST(req: Request) {
             type: "error",
             message:
               status === 429
-                ? "The agent is busy right now. Please try again in a moment."
+                ? `${profile.agent} is busy right now. Please try again in a moment.`
                 : "Something went wrong getting an answer. Please try again.",
           });
         }
