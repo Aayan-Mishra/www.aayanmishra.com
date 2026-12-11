@@ -63,6 +63,13 @@ export type Session = {
 
 type Token = { cancelled: boolean; sessionId: string; messageId: string; abort: AbortController };
 
+/**
+ * Groq can send a whole answer in half a second, which is too quick to see Bloom think and write.
+ * So nothing leaves "thinking" for a moment, and the text is let out at a steady pace (faster when
+ * a lot is waiting). The "generated in" timings still record the network's real speed.
+ */
+const PACE = { thinkMs: 900, wordsPerSecond: 22, drainWithinS: 2.5 };
+
 const newAssistant = (): AssistantMessage => ({
   id: uid(),
   role: "assistant",
@@ -121,17 +128,72 @@ export function useChat() {
       };
       const fail = (error: string) => {
         if (token.cancelled) return;
-        patch((m) => ({ ...m, phase: "done", error, finishedAt: Date.now() }));
+        showAll();
+        patch((m) => ({ ...m, phase: "done", error, finishedAt: Date.now(), firstTokenAt }));
         release();
       };
 
-      // text arrives faster than we need to paint it: batch it per frame
+      // Updates that would end "thinking" wait until Bloom has thought for PACE.thinkMs, in order.
+      let thought = false;
+      const held: (() => void)[] = [];
+      const afterThinking = (fn: () => void) => (thought ? fn() : held.push(fn));
+      const doneThinking = () => {
+        clearTimeout(thinkTimer);
+        thought = true;
+        const ready = held.splice(0);
+        if (!token.cancelled) ready.forEach((fn) => fn()); // a stopped reply keeps what it had
+      };
+
+      // The text: everything received, and how much of it is on screen. Whole words are let out each
+      // frame at the pace, never part of one.
       let text = "";
+      let shown = 0;
+      let credit = 0; // words we may show, built up over time
+      let finished = false;
       let frame = 0;
-      const flushText = () => {
+      let last = 0;
+      let firstTokenAt: number | undefined;
+      let drained = () => {};
+      const allShown = new Promise<void>((resolve) => (drained = resolve));
+      const aborted = new Promise<void>((resolve) => token.abort.signal.addEventListener("abort", () => resolve(), { once: true }));
+
+      const schedule = () => {
+        if (thought && !frame && !token.cancelled) frame = requestAnimationFrame(pump);
+      };
+      const pump = (ms: number) => {
         frame = 0;
+        if (token.cancelled) return;
+        const dt = last ? Math.min(0.1, (ms - last) / 1000) : 1 / 60;
+        last = ms;
+        const waiting = text.slice(shown).match(/\s*\S+\s*/g) ?? [];
+        // the last word may still be arriving
+        if (!finished && waiting.length && !/\s$/.test(waiting[waiting.length - 1])) waiting.pop();
+        credit = Math.min(credit + Math.max(PACE.wordsPerSecond, waiting.length / PACE.drainWithinS) * dt, Math.max(1, waiting.length));
+        const n = Math.floor(credit);
+        if (n) {
+          credit -= n;
+          shown += waiting.slice(0, n).join("").length;
+          if (finished && !waiting.slice(n).length) shown = text.length; // trailing spaces
+          const t = text.slice(0, shown);
+          patch((m) => ({ ...m, phase: "streaming", text: t }));
+        } else if (finished && !waiting.length) shown = text.length;
+        if (shown < text.length) schedule();
+        else {
+          last = 0;
+          if (finished) drained();
+        }
+      };
+      const thinkTimer = setTimeout(() => {
+        doneThinking();
+        schedule();
+      }, PACE.thinkMs);
+      // shows everything received at once (when it fails part way)
+      const showAll = () => {
+        cancelAnimationFrame(frame);
+        doneThinking();
+        shown = text.length;
         const t = text;
-        patch((m) => ({ ...m, phase: "streaming", text: t, firstTokenAt: m.firstTokenAt ?? Date.now() }));
+        if (t) patch((m) => ({ ...m, text: t }));
       };
 
       const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -164,30 +226,33 @@ export function useChat() {
             if (!line.trim()) continue;
             const e = JSON.parse(line) as ChatEvent;
             switch (e.type) {
-              case "tool_start":
+              case "tool_start": {
                 calls.push({ name: e.name, args: e.args });
-                patch((m) => ({
-                  ...m,
-                  phase: m.phase === "streaming" ? "streaming" : "tools",
-                  steps: [
-                    ...m.steps,
-                    { id: e.id || uid(), name: e.name, args: e.args, label: e.label, doneLabel: e.doneLabel, meta: "", result: null, status: "running" },
-                  ],
-                }));
+                const step: Step = { id: e.id || uid(), name: e.name, args: e.args, label: e.label, doneLabel: e.doneLabel, meta: "", result: null, status: "running" };
+                afterThinking(() => patch((m) => ({ ...m, phase: m.phase === "streaming" ? "streaming" : "tools", steps: [...m.steps, step] })));
                 break;
+              }
               case "tool_end":
-                patch((m) => ({
-                  ...m,
-                  steps: m.steps.map((s) => (s.id === e.id ? { ...s, status: "done", meta: e.meta, result: e.result, ms: e.ms } : s)),
-                }));
+                afterThinking(() =>
+                  patch((m) => ({
+                    ...m,
+                    steps: m.steps.map((s) => (s.id === e.id ? { ...s, status: "done", meta: e.meta, result: e.result, ms: e.ms } : s)),
+                  })),
+                );
                 break;
               case "text":
                 text += e.delta;
-                if (!frame) frame = requestAnimationFrame(flushText);
+                firstTokenAt ??= Date.now();
+                schedule();
                 break;
               case "rewind":
                 text = text.slice(0, e.length);
-                if (!frame) frame = requestAnimationFrame(flushText);
+                if (shown > text.length) {
+                  shown = text.length;
+                  const t = text;
+                  patch((m) => ({ ...m, text: t }));
+                }
+                schedule();
                 break;
               case "ended":
                 // locks the chat right away, so stopping the reply can't undo it
@@ -198,8 +263,6 @@ export function useChat() {
                 saved = !!e.saved;
                 break;
               case "error":
-                cancelAnimationFrame(frame);
-                if (text) flushText();
                 return fail(e.message);
             }
           }
@@ -209,8 +272,12 @@ export function useChat() {
       }
       if (token.cancelled) return;
 
-      cancelAnimationFrame(frame);
-      if (text) flushText();
+      // the network is done; wait for the rest of the text to be let out
+      const finishedAt = Date.now();
+      finished = true;
+      schedule();
+      await Promise.race([allShown, aborted]);
+      if (token.cancelled) return;
 
       // the card is decided by which tools ran, not by the text
       const widget = widgetForCalls(calls);
@@ -221,7 +288,8 @@ export function useChat() {
         showWidget: !!widget,
         followUps,
         saved,
-        finishedAt: Date.now(),
+        firstTokenAt,
+        finishedAt,
         text: m.text || (widget ? "" : "I couldn't come up with an answer to that. Try asking another way."),
       }));
       release();

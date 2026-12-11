@@ -51,7 +51,7 @@ export function ChatView({ chat }: { chat: ChatStore }) {
                   transition={{ type: "spring", bounce: 0.5, delay: 0.35 }}
                   className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full bg-accent text-accent-foreground ring-[3px] ring-background"
                 >
-                  <Mark state="ambient" className="size-4" />
+                  <Mark state="ambient" follow className="size-4" />
                 </motion.span>
               </BlurFade>
 

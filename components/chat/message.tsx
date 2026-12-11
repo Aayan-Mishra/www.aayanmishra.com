@@ -166,6 +166,7 @@ export function AssistantTurn({
     >
       <MarkAvatar
         state={markState}
+        follow={isLast}
         className={cn(
           "mt-0.5 transition-[color,filter] duration-700",
           powering && "text-[#E3A83A] drop-shadow-[0_0_6px_rgba(227,168,58,0.65)]",
