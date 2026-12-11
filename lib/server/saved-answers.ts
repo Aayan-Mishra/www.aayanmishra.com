@@ -38,18 +38,18 @@ const SAVED: Record<Starter, SavedAnswer> = {
     tools: ["get_projects"],
     valid: () =>
       projects[0]?.slug === "athena" &&
-      newest()?.slug === "victor" &&
+      newest()?.slug === "stallion" &&
       projects.every((p) => parsePeriod(p.period).ongoing),
     text: () =>
       `All ${count(projects.length)} of his projects are still active, with **Athena**, an LLM for STEM and general ` +
-      `language tasks, as the flagship. The newest is **Victor Academy**, an AI-powered education platform.`,
+      `language tasks, as the flagship. The newest is **Stallion**, a computer-vision model that detects fighter jets.`,
   },
   "Show me his projects": {
     tools: ["get_projects"],
     valid: () => projects[0]?.slug === "athena" && oldest()?.slug === "odysseyxl",
     text: () =>
-      `${capital(count(projects.length))} projects, from language models and image generation to search, education ` +
-      `and computer vision. **Athena** is the flagship, and **OdysseyXL** has been going the longest, since ` +
+      `${capital(count(projects.length))} projects, from language models and image generation to search, education, ` +
+      `computer vision and protein folding. **Athena** is the flagship, and **OdysseyXL** has been going the longest, since ` +
       `${parsePeriod(oldest().period).start.y}.`,
   },
   "Where has he worked?": {

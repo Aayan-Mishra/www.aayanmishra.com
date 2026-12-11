@@ -28,14 +28,15 @@ _Paid · Sydney_
 - Led a family of Stable Diffusion XL fine-tunes focused on photorealism, prompt control and stylistic range.
 - Curated anatomy, environment and texture datasets, and trained with LoRA and DreamBooth.
 
-### [Maverick Search](https://github.com/Aayan-Mishra/Maverick-Search), AI search engine | Apr 2025 – Present
-- An open-source search engine that runs locally with Ollama: an open alternative to Perplexity.
+### [Maverick Search](https://github.com/Aayan-Mishra/Maverick-Search), AI search engine: an open-source Perplexity alternative on Ollama | Apr 2025 – Present
 
 ### [Victor Academy](https://victor.aayanmishra.com/), education platform | Aug 2025 – Present
-- An AI-powered learning platform spanning high school to university, built on Google Cloud's Vertex AI and Anthropic's models.
+- An AI-powered learning platform from high school to university, built on Vertex AI and Anthropic's models.
 
-### [Senna](https://senna.aayanmishra.com/), computer vision | Jun 2025 – Present
-- A compact model based on YOLOv11 that detects Formula 1 cars.
+### [Senna](https://senna.aayanmishra.com/), computer vision: a compact YOLOv11 model that detects Formula 1 cars | Jun 2025 – Present
+
+### [FRACTAL](https://huggingface.co/HuxleyResearch/FRACTAL-1-3B), protein folding: predicts 3D protein structure from sequence with ESM-2 3B | Dec 2025 – Present
+### Stallion, computer vision: a YOLO26 model that detects fighter jets | Nov 2026 – Present
 
 ## Research
 ### Leveraging AI Model Systems to Transform Online Education: The Victor Academy Approach | In progress

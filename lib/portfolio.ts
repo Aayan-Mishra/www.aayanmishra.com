@@ -140,6 +140,28 @@ export const projects: Project[] = [
     image: "/images/projects/senna.jpg",
     links: [{ label: "Try Senna", href: "https://senna.aayanmishra.com/" }],
   },
+  {
+    slug: "fractal",
+    name: "FRACTAL",
+    period: "Dec 2025 — Present",
+    summary:
+      "A protein structure predictor that works out a protein's 3D shape from its amino-acid sequence, built on Meta's ESM-2 3B.",
+    tags: ["Protein Folding", "ESM-2", "PyTorch"],
+    image: "/images/projects/fractal.jpg",
+    links: [
+      { label: "Weights", href: "https://huggingface.co/HuxleyResearch/FRACTAL-1-3B" },
+      { label: "Code", href: "https://github.com/Aayan-Mishra/FractalGPT" },
+    ],
+  },
+  {
+    slug: "stallion",
+    name: "Stallion",
+    period: "Nov 2026 — Present",
+    summary: "A computer-vision model based on YOLO26 for detecting fighter jets: Senna, but for the sky.",
+    tags: ["YOLO", "Computer Vision", "Ultralytics"],
+    image: "/images/projects/stallion.jpg",
+    links: [],
+  },
 ];
 
 export const publications = [

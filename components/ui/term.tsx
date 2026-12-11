@@ -295,19 +295,27 @@ function SkillDetails({ skill }: SkillDetailsProps) {
         <div>
           <p className="text-[10.5px] font-medium text-subtle">Used in my projects</p>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            {skill.projects.map((p) => (
-              <a
-                key={p.name}
-                href={p.href}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background py-0.5 pr-2 pl-0.5 text-xs font-medium transition-colors hover:border-border-strong"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.image} alt="" className="size-4 rounded-[4px] object-cover" />
-                {p.name}
-              </a>
-            ))}
+            {skill.projects.map((p) => {
+              const chip = (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.image} alt="" className="size-4 rounded-[4px] object-cover" />
+                  {p.name}
+                </>
+              );
+              const style =
+                "inline-flex items-center gap-1.5 rounded-md border border-border bg-background py-0.5 pr-2 pl-0.5 text-xs font-medium";
+              // a project with no public link yet isn't a link
+              return p.href ? (
+                <a key={p.name} href={p.href} target="_blank" rel="noreferrer" className={`${style} transition-colors hover:border-border-strong`}>
+                  {chip}
+                </a>
+              ) : (
+                <span key={p.name} className={style}>
+                  {chip}
+                </span>
+              );
+            })}
             {skill.alsoIn.map((name) => (
               <span key={name} className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium">
                 {name}

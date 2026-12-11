@@ -20,7 +20,7 @@ export const skillInfo: Record<string, SkillInfo> = {
   PyTorch: {
     what: "The most widely used toolkit for building and training neural networks, made by Meta. It's how researchers and companies turn data into working AI models.",
     uses: "Chatbots, image generators, medical imaging, self-driving car perception.",
-    projects: ["athena", "odysseyxl", "senna"],
+    projects: ["athena", "odysseyxl", "senna", "fractal", "stallion"],
     href: "https://pytorch.org",
     linkLabel: "pytorch.org",
   },
@@ -76,7 +76,7 @@ export const skillInfo: Record<string, SkillInfo> = {
   Python: {
     what: "The most popular programming language for AI and data work. It reads almost like plain English and has a library for nearly everything.",
     uses: "Web back-ends, automation, data analysis, robotics, scientific research.",
-    projects: ["athena", "odysseyxl", "maverick", "senna"],
+    projects: ["athena", "odysseyxl", "maverick", "senna", "fractal", "stallion"],
     href: "https://www.python.org",
     linkLabel: "python.org",
   },
