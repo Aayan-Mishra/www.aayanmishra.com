@@ -23,7 +23,7 @@ import { profile, projects, type Project } from "@/lib/portfolio";
 import { projectDetails, type GalleryImage, type StackItem } from "@/lib/project-details";
 import { skillIcons, type SkillIcon } from "@/lib/skill-icons";
 import { cn } from "@/lib/utils";
-import { Mark } from "./ui/mark";
+import { Mark, type MarkState } from "./ui/mark";
 import { ease } from "./ui/primitives";
 
 /* ---------- opening it from anywhere ---------- */
@@ -211,6 +211,66 @@ function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
   );
 }
 
+/* ---------- Bloom's summary, written out like a reply ---------- */
+
+/** a beat of "thinking" once the popup has opened, before the first word */
+const THINK_MS = 900;
+
+/**
+ * Plays the saved summary back the way the chat streams a reply: Bloom thinks for a moment, then the
+ * words arrive a few at a time and fade in. The full text holds the space from the start, so nothing
+ * below it moves, and screen readers get it once, whole.
+ */
+function StreamedSummary({ text, reduce }: { text: string; reduce: boolean }) {
+  const words = useMemo(() => text.split(/(?<=\s)/), [text]);
+  const [shown, setShown] = useState(reduce ? words.length : 0);
+  const [thinking, setThinking] = useState(!reduce);
+
+  useEffect(() => {
+    if (reduce) return;
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    // uneven gaps, like tokens arriving over the network
+    const next = () => {
+      i += 1;
+      setShown(i);
+      if (i < words.length) timer = setTimeout(next, 22 + Math.random() * 38);
+    };
+    timer = setTimeout(() => {
+      setThinking(false);
+      next();
+    }, THINK_MS);
+    return () => clearTimeout(timer);
+  }, [words, reduce]);
+
+  const state: MarkState = thinking ? "thinking" : shown < words.length ? "writing" : "idle";
+
+  return (
+    <>
+      <p className="flex items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+        <Mark state={state} className="size-4 text-foreground" /> {profile.agent}&rsquo;s summary
+      </p>
+      <div className="mt-2.5 grid text-[15px] leading-7">
+        <p className="sr-only">{text}</p>
+        <p aria-hidden className="invisible col-start-1 row-start-1">
+          {text}
+        </p>
+        <p aria-hidden className="col-start-1 row-start-1 text-foreground/90">
+          {thinking ? (
+            <span className="text-shimmer">Thinking…</span>
+          ) : (
+            words.slice(0, shown).map((w, i) => (
+              <span key={i} className={reduce ? undefined : "word-in"}>
+                {w}
+              </span>
+            ))
+          )}
+        </p>
+      </div>
+    </>
+  );
+}
+
 /* ---------- the popup ---------- */
 
 const noop = () => () => {};
@@ -349,10 +409,7 @@ function Panel({
               )}
 
               <section className="mt-7 rounded-2xl border border-border bg-muted/40 p-4 sm:p-5" aria-label={`${profile.agent}'s summary`}>
-                <p className="flex items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
-                  <Mark className="size-4 text-foreground" /> {profile.agent}&rsquo;s summary
-                </p>
-                <p className="mt-2.5 text-[15px] leading-7 text-foreground/90">{d.bloom}</p>
+                <StreamedSummary text={d.bloom} reduce={reduce} />
               </section>
 
               <section className="mt-7">
