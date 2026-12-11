@@ -144,16 +144,21 @@ export async function POST(req: Request) {
         let wroteText = false;
         let lastChar = "";
         let said = "";
+        let sentChars = 0; // length of the answer the browser has so far
         let endedWith: EndReason | null = null;
         const seenCalls = new Set<string>(); // name + args of every tool run for this answer
         let toolsOff = false; // set when the model only repeats calls it already made
 
         const emit = (delta: string, first: boolean) => {
           // separate text written before and after a tool round (once, not doubled up)
-          if (first && wroteText && lastChar !== "\n") send({ type: "text", delta: "\n\n" });
+          if (first && wroteText && lastChar !== "\n") {
+            send({ type: "text", delta: "\n\n" });
+            sentChars += 2;
+          }
           wroteText = true;
           lastChar = delta.at(-1) ?? lastChar;
           said += delta;
+          sentChars += delta.length;
           send({ type: "text", delta });
         };
 
@@ -164,6 +169,8 @@ export async function POST(req: Request) {
           // it was a "Let me check…" preamble and is dropped. Real answers outgrow the hold quickly.
           let held = withTools ? "" : null;
           let first = true;
+          // where this round's text starts, so text that turns out to be thinking can be taken back
+          const start = { chars: sentChars, said: said.length, wroteText, lastChar };
           const complete = () =>
             streamCompletion({
               messages: convo,
@@ -179,6 +186,16 @@ export async function POST(req: Request) {
                 }
                 emit(delta, first);
                 first = false;
+              },
+              onReset: () => {
+                if (held !== null) {
+                  held = ""; // still held back: the browser never saw it
+                  return;
+                }
+                send({ type: "rewind", length: start.chars });
+                ({ chars: sentChars, wroteText, lastChar } = start);
+                said = said.slice(0, start.said);
+                first = true;
               },
             });
           const retry = async (why: string) => {

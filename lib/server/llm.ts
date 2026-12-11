@@ -85,6 +85,8 @@ type StreamOptions = {
   /** the conversation id; Cloudflare uses it to keep prompt caching warm */
   sessionId?: string;
   onText: (delta: string) => void;
+  /** text passed to onText so far was thinking after all: drop it (the real answer follows) */
+  onReset?: () => void;
 };
 
 /**
@@ -112,7 +114,7 @@ export async function streamCompletion(opts: StreamOptions) {
       continue;
     }
     // Once a response is streaming, errors aren't retried elsewhere: text may already be on screen.
-    return { ...(await read(res, opts.onText)), provider: p.id };
+    return { ...(await read(res, opts.onText, opts.onReset)), provider: p.id };
   }
   throw lastError;
 }
@@ -173,13 +175,13 @@ async function open(p: Provider, { messages, tools, signal, sessionId }: StreamO
   }
 }
 
-async function read(res: Response, onText: (delta: string) => void) {
+async function read(res: Response, onText: (delta: string) => void, onReset?: () => void) {
   const calls: ToolCall[] = [];
   let promptTokens = 0;
   let cachedTokens = 0;
   let outputTokens = 0;
   let thinkingChars = 0; // reasoning sent separately from the answer (should stay 0: thinking is off)
-  const think = thinkFilter(onText);
+  const think = thinkFilter(onText, onReset);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
 
@@ -220,30 +222,42 @@ async function read(res: Response, onText: (delta: string) => void) {
   return { text: think.visible(), toolCalls, promptTokens, cachedTokens, outputTokens, thinkingChars };
 }
 
+/** The answer without the model's thinking. */
+function withoutThinking(raw: string, final: boolean) {
+  let v = raw.replace(/<think>[\s\S]*?(<\/think>\s*|$)/g, "");
+  // Thinking can also start without an opening tag (the chat template opens it), so the model
+  // writes a draft, then "</think>", then the answer. Everything before a stray </think> is thinking.
+  const close = v.lastIndexOf("</think>");
+  if (close !== -1) v = v.slice(close + "</think>".length);
+  if (final) return v.trim();
+  // hold back a partial "<think>" or "</think>" at the very end until we know what it is
+  const tail = v.match(/<\/?t?h?i?n?k?$/);
+  if (tail && ("<think>".startsWith(tail[0]) || "</think>".startsWith(tail[0]))) v = v.slice(0, v.length - tail[0].length);
+  return v.trimStart();
+}
+
 /**
- * Drops any <think>…</think> block from streamed text. Thinking is switched off,
- * but this keeps it out of the chat if the model emits it anyway.
+ * Keeps the model's thinking out of streamed text. Thinking is switched off, but some replies
+ * include it anyway. If text already passed on turns out to have been thinking, onReset is
+ * called and the real answer is passed on from the start.
  */
-function thinkFilter(emit: (s: string) => void) {
+function thinkFilter(emit: (s: string) => void, onReset?: () => void) {
   let raw = "";
-  let sent = 0;
-  const visibleNow = () => {
-    let v = raw.replace(/<think>[\s\S]*?(<\/think>\s*|$)/g, "");
-    // hold back a partial "<think" at the very end until we know what it is
-    const tail = v.match(/<t?h?i?n?k?$/);
-    if (tail && "<think>".startsWith(tail[0])) v = v.slice(0, v.length - tail[0].length);
-    return v.trimStart();
-  };
+  let sent = "";
   return {
     push(s: string) {
       raw += s;
-      const v = visibleNow();
-      if (v.length > sent) {
-        emit(v.slice(sent));
-        sent = v.length;
+      const v = withoutThinking(raw, false);
+      if (!v.startsWith(sent)) {
+        onReset?.();
+        sent = "";
+      }
+      if (v.length > sent.length) {
+        emit(v.slice(sent.length));
+        sent = v;
       }
     },
-    visible: () => raw.replace(/<think>[\s\S]*?(<\/think>\s*|$)/g, "").trim(),
+    visible: () => withoutThinking(raw, true),
   };
 }
 

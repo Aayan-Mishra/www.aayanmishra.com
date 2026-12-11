@@ -14,6 +14,8 @@ export type ChatEvent =
   | { type: "tool_start"; id: string; name: string; args: Record<string, unknown>; label: string; doneLabel: string }
   | { type: "tool_end"; id: string; meta: string; result: unknown; ms: number }
   | { type: "text"; delta: string }
+  /** cut the answer back to this many characters (text already sent turned out to be the model's thinking) */
+  | { type: "rewind"; length: number }
   | { type: "ended"; reason: EndReason }
   /** saved: the answer was saved ahead of time (lib/server/saved-answers.ts), not generated */
   | { type: "done"; followUps: string[]; saved?: boolean }

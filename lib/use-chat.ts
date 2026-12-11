@@ -179,6 +179,10 @@ export function useChat() {
                 text += e.delta;
                 if (!frame) frame = requestAnimationFrame(flushText);
                 break;
+              case "rewind":
+                text = text.slice(0, e.length);
+                if (!frame) frame = requestAnimationFrame(flushText);
+                break;
               case "ended":
                 // locks the chat right away, so stopping the reply can't undo it
                 patchSession(sessionId, (s) => ({ ...s, ended: { reason: e.reason, at: Date.now() } }));
