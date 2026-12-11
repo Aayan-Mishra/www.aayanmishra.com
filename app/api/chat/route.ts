@@ -23,6 +23,10 @@ const SAYS_ENDING =
   /\b((i'?m|i am)\s+(now\s+)?(ending|closing)|(i have|i'?ve)\s+(now\s+)?(ended|closed))\s+(this|the|our)\s+(conversation|chat)\b(?!\s+if\b)/i;
 /** characters held back before streaming while a tool call might still follow */
 const PREAMBLE_HOLD = 160;
+// A reply that talks about a card ("the comparison card above") when no tool ran, so there's no card.
+const CLAIMS_CARD = /\bcards?\b|side[- ]by[- ]side/i;
+const NO_CARD_YET =
+  "No tool has run for this answer, so no card is showing, whatever earlier replies say. Call the tool that fits the visitor's latest message now (e.g. compare_projects to compare projects), then answer in 1–2 sentences.";
 
 // used if the model ends the chat without saying anything first
 const ENDING_LINE = "I'm ending this conversation. You're welcome to start a new chat if you'd like to ask about Aayan's work.";
@@ -149,6 +153,7 @@ export async function POST(req: Request) {
         let endedWith: EndReason | null = null;
         const seenCalls = new Set<string>(); // name + args of every tool run for this answer
         let toolsOff = false; // set when the model only repeats calls it already made
+        let nudged = false; // asked once more because it described a card it never made
 
         const emit = (delta: string, first: boolean) => {
           // separate text written before and after a tool round (once, not doubled up)
@@ -171,7 +176,12 @@ export async function POST(req: Request) {
           let held = withTools ? "" : null;
           let first = true;
           // where this round's text starts, so text that turns out to be thinking can be taken back
-          const start = { chars: sentChars, said: said.length, wroteText, lastChar };
+          const start: { chars: number; said: number; wroteText: boolean; lastChar: string } = {
+            chars: sentChars,
+            said: said.length,
+            wroteText,
+            lastChar,
+          };
           const complete = () =>
             streamCompletion({
               messages: convo,
@@ -224,6 +234,19 @@ export async function POST(req: Request) {
             );
           }
           if (toolCalls.length === 0) {
+            // Backstop: the reply talks about a card, but no tool ran, so there isn't one. Take the
+            // text back and ask once more with a reminder to call the tool.
+            if (withTools && !used.length && !nudged && CLAIMS_CARD.test(text)) {
+              nudged = true;
+              console.warn("[chat] reply mentions a card but no tool ran; asking again");
+              if (held === null) {
+                send({ type: "rewind", length: start.chars });
+                ({ chars: sentChars, wroteText, lastChar } = start);
+                said = said.slice(0, start.said);
+              }
+              convo.push({ role: "system", content: NO_CARD_YET });
+              continue;
+            }
             if (held) emit(held, first);
             break;
           }
