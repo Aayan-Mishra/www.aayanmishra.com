@@ -23,6 +23,7 @@ import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
 import { LinkRow, ProjectImage, Tags } from "./card-parts";
 import { ProjectCompare, Timeline } from "./templates";
+import { ProjectOpener } from "../project-modal";
 
 export { LinkRow, ProjectImage, Tags };
 
@@ -36,7 +37,8 @@ const item = (i: number) => ({
 
 export function ProjectCard({ p }: { p: Project }) {
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_32px_-18px_rgba(0,0,0,0.3)]">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_32px_-18px_rgba(0,0,0,0.3)]">
+      <ProjectOpener p={p} />
       <ProjectImage p={p} className="aspect-[16/9] border-b border-border" />
       <div className="flex flex-1 flex-col p-3.5">
         <div className="flex items-baseline justify-between gap-2">
@@ -113,8 +115,9 @@ function ProjectFeature({ slug }: { slug: string }) {
   return (
     <motion.div
       {...item(0)}
-      className="group grid overflow-hidden rounded-2xl border border-border bg-surface sm:grid-cols-[220px_1fr]"
+      className="group relative grid overflow-hidden rounded-2xl border border-border bg-surface sm:grid-cols-[220px_1fr]"
     >
+      <ProjectOpener p={p} />
       <ProjectImage p={p} className="aspect-[16/9] border-b border-border sm:aspect-auto sm:border-r sm:border-b-0" />
       <div className="flex flex-col gap-3 p-4">
         <div>

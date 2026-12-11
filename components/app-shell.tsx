@@ -7,6 +7,7 @@ import { useChat } from "@/lib/use-chat";
 import type { SectionId } from "@/lib/sections";
 import { profile } from "@/lib/portfolio";
 import { ChatView } from "./chat/chat-view";
+import { ProjectModalProvider } from "./project-modal";
 import { ClassicView } from "./classic/classic-view";
 import { SidebarPanel, SidebarRail, type Mode, ModeSwitch } from "./sidebar";
 import { ThemeToggle, ease } from "./ui/primitives";
@@ -45,6 +46,16 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // From a project's popup: ask in the chat that's open, or jump into it from Regular mode.
+  const askAboutProject = useCallback(
+    (prompt: string) => {
+      if (mode !== "default") return askAI(prompt);
+      chat.stop();
+      chat.send(prompt);
+    },
+    [mode, askAI, chat],
+  );
+
   const panelProps = {
     mode,
     onModeChange: setMode,
@@ -54,6 +65,7 @@ export function AppShell() {
   };
 
   return (
+    <ProjectModalProvider onAsk={askAboutProject}>
     <div className="flex h-dvh overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <motion.aside
@@ -159,5 +171,6 @@ export function AppShell() {
         </div>
       </main>
     </div>
+    </ProjectModalProvider>
   );
 }

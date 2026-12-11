@@ -1,0 +1,398 @@
+"use client";
+
+// The popup a project card opens: its pictures across the top, Bloom's summary, what it's for and what it
+// solves, and the stack behind it down the side.
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { siHuggingface, siKaggle, siMeta, siOllama, siPypi, siQwen, siUltralytics } from "simple-icons";
+import { profile, projects, type Project } from "@/lib/portfolio";
+import { projectDetails, type GalleryImage, type StackItem } from "@/lib/project-details";
+import { skillIcons, type SkillIcon } from "@/lib/skill-icons";
+import { cn } from "@/lib/utils";
+import { Mark } from "./ui/mark";
+import { ease } from "./ui/primitives";
+
+/* ---------- opening it from anywhere ---------- */
+
+type Opener = (slug: string) => void;
+const ProjectModalContext = createContext<Opener | null>(null);
+
+/** Hosts the popup for everything inside it. `onAsk` sends a question to Bloom. */
+export function ProjectModalProvider({ onAsk, children }: { onAsk?: (prompt: string) => void; children: ReactNode }) {
+  const [slug, setSlug] = useState<string | null>(null);
+  const close = useCallback(() => setSlug(null), []);
+  const project = slug ? projects.find((p) => p.slug === slug) : undefined;
+  return (
+    <ProjectModalContext.Provider value={setSlug}>
+      {children}
+      <ProjectModal
+        project={project}
+        onClose={close}
+        onAsk={
+          onAsk &&
+          ((prompt) => {
+            close();
+            onAsk(prompt);
+          })
+        }
+      />
+    </ProjectModalContext.Provider>
+  );
+}
+
+/**
+ * Makes a whole card open the project's popup: an invisible button stretched over the card (which needs
+ * `relative`), above its picture. Links and buttons in the card sit above it with `relative z-10`, so they
+ * still work.
+ */
+export function ProjectOpener({ p, className }: { p: Project; className?: string }) {
+  const open = useContext(ProjectModalContext);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  if (!open || !projectDetails[p.slug]) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`More about ${p.name}`}
+      // a swipe through a carousel shouldn't open the card it started on
+      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      onClick={(e) => {
+        const d = down.current;
+        down.current = null;
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
+        open(p.slug);
+      }}
+      className={cn(
+        "absolute inset-0 z-[1] cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/60",
+        className,
+      )}
+    />
+  );
+}
+
+/* ---------- logos for the stack ---------- */
+
+const si = (icon: { path: string; hex: string }): SkillIcon => ({ kind: "svg", path: icon.path, viewBox: "0 0 24 24", hex: icon.hex });
+
+const stackIcons: Record<string, SkillIcon> = {
+  ...skillIcons,
+  "Hugging Face": si(siHuggingface),
+  Kaggle: si(siKaggle),
+  Meta: si(siMeta),
+  Ollama: si(siOllama),
+  PyPI: si(siPypi),
+  Qwen: si(siQwen),
+  Ultralytics: si(siUltralytics),
+};
+
+function StackLogo({ item }: { item: StackItem }) {
+  const icon = stackIcons[item.icon ?? item.name];
+  if (icon?.kind === "svg") {
+    return (
+      <svg viewBox={icon.viewBox} fill="currentColor" aria-hidden className="size-4">
+        <path d={icon.path} fillRule={icon.fillRule} />
+      </svg>
+    );
+  }
+  // no logo: its initial, so the column still lines up
+  return (
+    <span aria-hidden className="text-[13px] font-semibold">
+      {item.name[0]}
+    </span>
+  );
+}
+
+/* ---------- the pictures ---------- */
+
+function Gallery({ name, images }: { name: string; images: GalleryImage[] }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const many = images.length > 1;
+
+  const go = useCallback((i: number) => {
+    const el = track.current;
+    if (!el) return;
+    const n = el.children.length;
+    const next = (i + n) % n;
+    el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+  }, []);
+
+  // the arrow keys flip through the pictures while the popup is open
+  useEffect(() => {
+    if (!many) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [many, index, go]);
+
+  return (
+    <div className="group/gallery relative h-[clamp(200px,40dvh,440px)] shrink-0 bg-black">
+      <div
+        ref={track}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setIndex(Math.round(el.scrollLeft / el.clientWidth));
+        }}
+        className="no-scrollbar flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      >
+        {images.map((img, i) => (
+          <figure key={img.src} className="relative size-full shrink-0 snap-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={img.src}
+              alt={img.alt}
+              loading={i === 0 ? "eager" : "lazy"}
+              draggable={false}
+              className={cn("size-full select-none", img.fit === "contain" ? "object-contain" : "object-cover")}
+            />
+            {i > 0 && (
+              <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pt-10 pb-3.5 text-[13px] text-white/90">
+                {img.alt}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+      </div>
+
+      {many && (
+        <>
+          {[
+            { dir: -1, Icon: ChevronLeft, side: "left-3", label: "Previous picture" },
+            { dir: 1, Icon: ChevronRight, side: "right-3", label: "Next picture" },
+          ].map(({ dir, Icon, side, label }) => (
+            <button
+              key={dir}
+              type="button"
+              aria-label={label}
+              onClick={() => go(index + dir)}
+              className={cn(
+                "absolute top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65 focus-visible:opacity-100 sm:opacity-0 sm:group-hover/gallery:opacity-100",
+                side,
+              )}
+            >
+              <Icon className="size-4" />
+            </button>
+          ))}
+          <div className="absolute right-4 bottom-4 flex gap-1.5" role="tablist" aria-label={`${name} pictures`}>
+            {images.map((img, i) => (
+              <button
+                key={img.src}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={`Picture ${i + 1} of ${images.length}`}
+                onClick={() => go(i)}
+                className={cn(
+                  "h-1.5 rounded-full transition-[width,background-color] duration-300",
+                  i === index ? "w-5 bg-white" : "w-1.5 bg-white/45 hover:bg-white/70",
+                )}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- the popup ---------- */
+
+const noop = () => () => {};
+
+function ProjectModal({
+  project,
+  onClose,
+  onAsk,
+}: {
+  project?: Project;
+  onClose: () => void;
+  onAsk?: (prompt: string) => void;
+}) {
+  const reduce = useReducedMotion();
+  const isClient = useSyncExternalStore(noop, () => true, () => false);
+  if (!isClient) return null;
+  return createPortal(
+    <AnimatePresence>
+      {project && <Panel key={project.slug} p={project} onClose={onClose} onAsk={onAsk} reduce={!!reduce} />}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+function Panel({
+  p,
+  onClose,
+  onAsk,
+  reduce,
+}: {
+  p: Project;
+  onClose: () => void;
+  onAsk?: (prompt: string) => void;
+  reduce: boolean;
+}) {
+  const d = projectDetails[p.slug];
+  const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const images = useMemo(() => [{ src: p.image, alt: p.name }, ...d.gallery], [p, d]);
+
+  // Escape closes; Tab stays inside; focus goes back to the card afterwards
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+      // the page's own shortcuts ("/" to type) would reach past the popup
+      if (e.key === "/") e.stopPropagation();
+      if (e.key === "Tab" && panel.current) {
+        const focusable = [
+          ...panel.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])"),
+        ].filter((el) => el.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      before?.focus?.({ preventScroll: true });
+    };
+  }, [onClose]);
+
+  const lift = reduce ? {} : { y: 18, scale: 0.98 };
+
+  return (
+    <div className="fixed inset-0 z-[100] grid place-items-center sm:p-6">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-black/55 backdrop-blur-[3px]"
+      />
+      <motion.div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        initial={{ opacity: 0, ...lift }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, ...lift, transition: { duration: 0.16 } }}
+        transition={{ duration: 0.32, ease }}
+        className="relative flex h-dvh w-full max-w-[980px] flex-col overflow-hidden border-border bg-surface shadow-[0_30px_80px_-20px_rgba(0,0,0,0.5)] outline-none sm:h-auto sm:max-h-[min(900px,92dvh)] sm:rounded-3xl sm:border"
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <Gallery name={p.name} images={images} />
+
+          <div className="grid gap-8 p-5 sm:p-7 md:grid-cols-[minmax(0,1fr)_250px] md:gap-10">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
+                  {p.name}
+                </h2>
+                <span className="text-sm text-subtle">{p.period}</span>
+              </div>
+              <p className="mt-1.5 text-[15px] leading-6 text-muted-foreground">{p.summary}</p>
+
+              {(p.links.length > 0 || onAsk) && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {p.links.map((l) => (
+                    <a
+                      key={l.href}
+                      href={l.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group/link inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium transition-colors hover:border-border-strong hover:bg-muted"
+                    >
+                      {l.label}
+                      <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover/link:translate-x-px group-hover/link:-translate-y-px" />
+                    </a>
+                  ))}
+                  {onAsk && (
+                    <button
+                      type="button"
+                      onClick={() => onAsk(`Tell me about ${p.name}`)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+                    >
+                      <Mark className="size-3.5" /> Ask {profile.agent}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <section className="mt-7 rounded-2xl border border-border bg-muted/40 p-4 sm:p-5" aria-label={`${profile.agent}'s summary`}>
+                <p className="flex items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+                  <Mark className="size-4 text-foreground" /> {profile.agent}&rsquo;s summary
+                </p>
+                <p className="mt-2.5 text-[15px] leading-7 text-foreground/90">{d.bloom}</p>
+              </section>
+
+              <section className="mt-7">
+                <h3 className="text-sm font-medium">Purpose</h3>
+                <p className="mt-1.5 text-[14.5px] leading-7 text-muted-foreground">{d.purpose}</p>
+              </section>
+              <section className="mt-6">
+                <h3 className="text-sm font-medium">What it solves</h3>
+                <p className="mt-1.5 text-[14.5px] leading-7 text-muted-foreground">{d.solves}</p>
+              </section>
+            </div>
+
+            <aside className="md:border-l md:border-border md:pl-8">
+              <h3 className="text-sm font-medium">Tech stack</h3>
+              <ul className="mt-3 space-y-3">
+                {d.stack.map((s) => (
+                  <li key={s.name} className="flex items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-background text-muted-foreground">
+                      <StackLogo item={s} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{s.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{s.role}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"
+        >
+          <X className="size-4" />
+        </button>
+      </motion.div>
+    </div>
+  );
+}

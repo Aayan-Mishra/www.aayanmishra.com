@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { ease } from "../ui/primitives";
 import { SkillLogo } from "../ui/skill-chip";
 import { LinkRow, ProjectImage } from "./card-parts";
+import { ProjectOpener } from "../project-modal";
 
 const rise = (i: number) => ({
   initial: { opacity: 0, y: 10, filter: "blur(6px)" },
@@ -68,8 +69,9 @@ export function ProjectCompare({ slugs }: { slugs: string[] }) {
           {/* images, with a "vs" on each seam */}
           <div className="relative grid divide-x divide-border" style={cols}>
             {list.map((p) => (
-              <div key={p.slug} className="group">
+              <div key={p.slug} className="group relative">
                 <ProjectImage p={p} className="aspect-[16/9]" />
+                <ProjectOpener p={p} />
               </div>
             ))}
             {list.slice(1).map((p, i) => (

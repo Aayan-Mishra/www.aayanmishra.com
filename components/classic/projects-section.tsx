@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { profile, type Project } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
 import { LinkRow, ProjectImage, Tags } from "../chat/card-parts";
+import { ProjectOpener } from "../project-modal";
 import { Mark } from "../ui/mark";
 import { BlurFade } from "../ui/primitives";
 
@@ -39,7 +40,8 @@ function useMedia(query: string, serverValue: boolean) {
 
 function ProjectCard({ p, onAskAI }: { p: Project; onAskAI: (prompt: string) => void }) {
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[border-color,box-shadow] duration-300 hover:border-border-strong hover:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.35)]">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[border-color,box-shadow] duration-300 hover:border-border-strong hover:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.35)]">
+      <ProjectOpener p={p} />
       <ProjectImage p={p} className="aspect-[16/9] border-b border-border" />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-baseline justify-between gap-3">
@@ -55,7 +57,7 @@ function ProjectCard({ p, onAskAI }: { p: Project; onAskAI: (prompt: string) => 
           <LinkRow links={p.links} />
           <button
             onClick={() => onAskAI(`Tell me about ${p.name}`)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground opacity-100 transition hover:border-border-strong hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+            className="relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground opacity-100 transition hover:border-border-strong hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
           >
             <Mark className="size-3" /> Ask {profile.agent}
           </button>

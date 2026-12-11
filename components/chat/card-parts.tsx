@@ -49,7 +49,7 @@ export function LinkRow({ links }: { links: { label: string; href: string }[] })
           href={l.href}
           target="_blank"
           rel="noreferrer"
-          className="group/link inline-flex items-center gap-0.5 font-medium text-foreground/75 transition-colors hover:text-foreground"
+          className="group/link relative z-10 inline-flex items-center gap-0.5 font-medium text-foreground/75 transition-colors hover:text-foreground"
         >
           {l.label}
           <ArrowUpRight className="size-3 transition-transform group-hover/link:translate-x-px group-hover/link:-translate-y-px" />
