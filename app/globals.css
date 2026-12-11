@@ -1,0 +1,318 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Minimal monochrome palette. One neutral scale, no brand colour. */
+:root {
+  --background: #fafafa;
+  --foreground: #0a0a0a;
+  --surface: #ffffff;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --subtle: #a1a1aa;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --accent: #18181b;
+  --accent-foreground: #fafafa;
+  --dot: rgba(0, 0, 0, 0.07);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --surface: #111113;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --subtle: #71717a;
+  --border: #232326;
+  --border-strong: #2e2e33;
+  --accent: #fafafa;
+  --accent-foreground: #09090b;
+  --dot: rgba(255, 255, 255, 0.06);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body {
+    @apply h-full bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Theme switch: the new theme is revealed as a growing circle (see lib/theme.ts) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Smooth cursor: hide the native cursor only while the custom one is active
+   (the class is added by components/ui/smooth-cursor.tsx) */
+html.custom-cursor,
+html.custom-cursor * {
+  cursor: none !important;
+}
+html.custom-cursor :is(input, textarea, select, [contenteditable="true"]) {
+  cursor: text !important;
+}
+
+/* Thin, quiet scrollbars */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Streaming words: each new word fades + un-blurs in */
+.word-in {
+  animation: word-in 0.55s cubic-bezier(0.2, 0.65, 0.3, 0.9) both;
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* Text shimmer (as in motion-primitives' TextShimmer) */
+.text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--subtle) 0%,
+    var(--subtle) 40%,
+    var(--foreground) 50%,
+    var(--subtle) 60%,
+    var(--subtle) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Dot grid backdrop that fades out toward the edges */
+/* the projects carousel's progress dot (components/classic/projects-section.tsx) */
+@keyframes carousel-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.dot-grid {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 60% 50% at 50% 40%, black 20%, transparent 75%);
+}
+
+/* Horizontal fade for carousels */
+.mask-x {
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-in,
+  .text-shimmer {
+    animation: none;
+  }
+  .text-shimmer {
+    color: var(--muted-foreground);
+  }
+}
+
+/* Blog posts: the HTML made from each post's Markdown (lib/blog.ts) */
+.blog-prose {
+  font-size: 16px;
+  line-height: 1.75;
+  color: color-mix(in oklab, var(--foreground) 86%, var(--muted-foreground));
+  overflow-wrap: break-word;
+}
+.blog-prose > :first-child {
+  margin-top: 0;
+}
+.blog-prose p,
+.blog-prose ul,
+.blog-prose ol,
+.blog-prose blockquote,
+.blog-prose pre,
+.blog-prose .table-wrap {
+  margin: 1.15em 0;
+}
+.blog-prose :is(h2, h3, h4, h5, h6) {
+  position: relative;
+  color: var(--foreground);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  scroll-margin-top: 5rem;
+}
+.blog-prose h2 {
+  margin: 2.2em 0 0.7em;
+  font-size: 1.45em;
+}
+.blog-prose h3 {
+  margin: 1.9em 0 0.6em;
+  font-size: 1.2em;
+}
+.blog-prose :is(h4, h5, h6) {
+  margin: 1.6em 0 0.5em;
+  font-size: 1em;
+}
+/* the # beside a heading, for linking to it */
+.blog-prose .anchor {
+  position: absolute;
+  left: -1.1em;
+  width: 1.1em;
+  color: var(--subtle);
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.blog-prose :is(h2, h3, h4, h5, h6):hover .anchor {
+  opacity: 1;
+}
+.blog-prose a:not(.anchor) {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s;
+}
+.blog-prose a:not(.anchor):hover {
+  text-decoration-color: var(--foreground);
+}
+.blog-prose strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.blog-prose ul,
+.blog-prose ol {
+  padding-left: 1.3em;
+}
+.blog-prose ul {
+  list-style: disc;
+}
+.blog-prose ol {
+  list-style: decimal;
+}
+.blog-prose li {
+  margin: 0.35em 0;
+  padding-left: 0.2em;
+}
+.blog-prose li::marker {
+  color: var(--subtle);
+}
+.blog-prose li > :is(ul, ol) {
+  margin: 0.35em 0;
+}
+.blog-prose blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: 1em;
+  color: var(--muted-foreground);
+}
+.blog-prose hr {
+  margin: 2.5em 0;
+  border-color: var(--border);
+}
+.blog-prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.8em auto;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+}
+.blog-prose :not(pre) > code {
+  padding: 0.15em 0.35em;
+  border-radius: 0.375rem;
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--foreground);
+}
+.blog-prose pre {
+  padding: 1em 1.15em;
+  overflow-x: auto;
+  border-radius: 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.65;
+  color: var(--foreground);
+}
+.blog-prose .table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+}
+.blog-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.blog-prose :is(th, td) {
+  padding: 0.55em 0.9em;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.blog-prose th {
+  color: var(--foreground);
+  font-weight: 600;
+  background: var(--muted);
+}
+.blog-prose tr:last-child td {
+  border-bottom: 0;
+}

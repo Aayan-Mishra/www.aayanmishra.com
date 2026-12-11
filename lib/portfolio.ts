@@ -1,0 +1,158 @@
+// Single source of truth for portfolio content.
+// Images and PDFs live in public/ (served from the site root), so they don't depend on the old site.
+// Regular mode renders this directly; in Default (chat) mode the Groq tools (lib/server/tools.ts) return slices of it.
+
+export const profile = {
+  name: "Aayan Mishra",
+  firstName: "Aayan",
+  handle: "Spestly",
+  roles: ["Robotics", "Software", "Science & Technology"],
+  role: "Robotics · Software · Science & Technology",
+  avatar: "/images/avatar.jpg",
+  // [[id|label]] links a term to its preview card (lib/glossary.ts)
+  bio: "I work across robotics, software and science & technology, and most of my time goes into [[machine-learning|machine learning]]. I fine-tune and build [[transformers|transformers]] for language and [[diffusion|diffusion]] models for images, and I contribute to open research as an Open Science Research Engineer at Cohere Labs. Whether it's training a model, making one faster, or building something entirely new, I'm always exploring. When I'm not coding, you'll probably find me watching [[formula-one|Formula One]].",
+  links: {
+    github: "https://github.com/Aayan-Mishra",
+    linkedin: "https://www.linkedin.com/in/mishraayan/",
+    x: "https://x.com/Spestly",
+    huggingface: "https://huggingface.co/Spestly",
+    resume: "/aayan-mishra-resume-v1.pdf",
+    email: "me@aayanmishra.com",
+    blog: "/blog", // this site's own blog (content/blog/)
+  },
+};
+
+export type Experience = {
+  company: string;
+  role: string;
+  period: string;
+  logo: string;
+  href: string;
+  summary: string;
+};
+
+export const experience: Experience[] = [
+  {
+    company: "Cohere Labs — Open Science",
+    role: "Open Science Research Engineer",
+    period: "May 2025 — Present",
+    logo: "/images/cohere.png",
+    href: "https://cohere.com/research/open-science",
+    summary:
+      "Contributed to Global MMLU Lite, a multilingual benchmark evaluating LLMs on reasoning and knowledge across languages. Focused on English → Odia translation, auditing items that didn't translate cleanly, and building scalable translation pipelines.",
+  },
+];
+
+export const events = [
+  {
+    title: "AI Engineer Code Summit — Selected Attendee",
+    date: "November 2025",
+    location: "The TimesCenter, New York",
+    href: "https://www.ai.engineer/code",
+    summary:
+      "Invite-only global event recognising emerging leaders in AI engineering and research. Selected for contributions to model architecture design, multimodal learning systems, and open-weight fine-tuning.",
+  },
+];
+
+export type Project = {
+  slug: string;
+  name: string;
+  period: string;
+  summary: string;
+  tags: string[];
+  image: string;
+  links: { label: string; href: string }[];
+};
+
+export const projects: Project[] = [
+  {
+    slug: "athena",
+    name: "Athena",
+    period: "Jan 2025 — Present",
+    summary:
+      "A high-performance LLM designed to excel across STEM domains as well as general NLP tasks.",
+    tags: ["LLM", "NLP", "Research", "Python"],
+    image: "/images/projects/athena.jpg",
+    links: [
+      { label: "Weights", href: "https://huggingface.co/collections/Spestly/athena-project-681857404c4a58f02fb32ad9" },
+      { label: "Playground", href: "https://spestly-athenaplayground.hf.space/" },
+    ],
+  },
+  {
+    slug: "odysseyxl",
+    name: "OdysseyXL",
+    period: "Nov 2023 — Present",
+    summary:
+      "A fine-tune of Stability AI's SDXL text-to-image model for enhanced realism and better image generation.",
+    tags: ["SDXL", "Diffusers", "Text-to-Image"],
+    image: "/images/projects/odysseyxl.jpg",
+    links: [
+      { label: "Code", href: "https://github.com/Aayan-Mishra/OdysseyXL/tree/main" },
+      { label: "Playground", href: "https://spestly-odysseyxlplayground.hf.space/" },
+    ],
+  },
+  {
+    slug: "maverick",
+    name: "Maverick Search",
+    period: "Apr 2025 — Present",
+    summary:
+      "An open-source AI search engine that runs locally with Ollama — an open alternative to Perplexity.",
+    tags: ["Search", "Ollama", "Open Source"],
+    image: "/images/projects/maverick.jpg",
+    links: [{ label: "Code", href: "https://github.com/Aayan-Mishra/Maverick-Search" }],
+  },
+  {
+    slug: "victor",
+    name: "Victor Academy",
+    period: "Aug 2025 — Present",
+    summary: "An AI-powered education platform spanning high school to university.",
+    tags: ["Vertex AI", "Full-stack", "EdTech"],
+    image: "/images/projects/victor.jpg",
+    links: [
+      { label: "Website", href: "https://victor.aayanmishra.com/" },
+      { label: "Preprint", href: "https://github.com/loomlabsml/VictorAcademy/blob/main/preprint.pdf" },
+    ],
+  },
+  {
+    slug: "senna",
+    name: "Senna",
+    period: "Jun 2025 — Present",
+    summary:
+      "A small but capable computer-vision model based on YOLOv11 for detecting Formula 1 cars.",
+    tags: ["YOLO", "Computer Vision", "Ultralytics"],
+    image: "/images/projects/senna.jpg",
+    links: [{ label: "Try Senna", href: "https://senna.aayanmishra.com/" }],
+  },
+];
+
+export const publications = [
+  {
+    title: "Leveraging AI Model Systems to Transform Online Education: The Victor Academy Approach",
+    status: "In progress",
+    summary:
+      "Investigates how LLM-based systems can improve accessibility, scalability and learner outcomes through adaptive assessment, personalised content and AI progress tracking.",
+    href: "https://victor.aayanmishra.com/",
+  },
+  {
+    title: "Loom-V1: Enhancing Multilingual Language Models with GRPO",
+    status: "Planned",
+    summary:
+      "Analyses how non-reasoning multilingual LLMs can be improved through reinforcement learning, specifically Group Relative Policy Optimisation.",
+    href: "https://huggingface.co/Loom-Labs",
+  },
+];
+
+export const education = [
+  { title: "CS50x: Introduction to Computer Science", org: "Harvard University", period: "2026 — Present", href: "https://cs50.harvard.edu/x/2026/" },
+  { title: "Claude Code in Action", org: "Anthropic", period: "2026", href: "https://verify.skilljar.com/c/zeia6huuexu4" },
+  { title: "LLM Course", org: "Hugging Face", period: "2025", href: "https://huggingface.co/learn/llm-course" },
+  { title: "Introduction to Artificial Intelligence", org: "TAFE NSW", period: "2025", href: "/tafe-ai-microskill.pdf" },
+  { title: "Building Neural Networks with PyTorch", org: "CodeSignal", period: "2024 — 2025", href: "https://codesignal.com/learn/certificates/cm4f4plwd000cmgla9jg5zfv6/course-paths/41" },
+  { title: "Python Developer", org: "Sololearn", period: "2024 — 2025", href: "https://www.sololearn.com/certificates/CC-HIOWA4X8" },
+];
+
+export const skills: Record<string, string[]> = {
+  "Machine learning": ["PyTorch", "TensorFlow", "Keras", "scikit-learn", "Transformers", "Diffusers", "PEFT", "Unsloth"],
+  Data: ["Python", "NumPy", "Pandas", "Jupyter"],
+  "Cloud & infra": ["Docker", "GCP", "AWS", "Azure", "Vercel", "Supabase"],
+};
