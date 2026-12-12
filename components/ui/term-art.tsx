@@ -1,7 +1,7 @@
 "use client";
 
-import { animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from "motion/react";
-import { useEffect, useState } from "react";
+import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { siMclaren } from "simple-icons";
 import type { GlossaryArt } from "@/lib/glossary";
 import { brandColors } from "@/lib/skill-icons";
@@ -12,16 +12,10 @@ export function TermArt({ art }: { art: GlossaryArt }) {
   if (art === "mclaren") return <McLarenArt />;
   if (art === "super-hornet") return <HornetArt />;
   if (art === "sydney") return <SydneyArt />;
-  return (
-    <div className="absolute inset-0 grid place-items-center bg-muted/40 text-foreground">
-      {art === "machine-learning" && <LearnArt />}
-      {art === "transformers" && <AttentionArt />}
-      {art === "diffusion" && <DiffusionArt />}
-    </div>
-  );
+  if (art === "machine-learning") return <LearnArt />;
+  if (art === "transformers") return <AttentionArt />;
+  return <DiffusionArt />;
 }
-
-const svgClass = "h-[86%] max-h-[150px] w-auto";
 
 /** A skill card's illustration: just the skill's logo in its brand colour. */
 export function SkillArt({ name }: { name: string }) {
@@ -36,333 +30,244 @@ export function SkillArt({ name }: { name: string }) {
   );
 }
 
-/* Machine learning: a model learns a boundary between two kinds of example (rings and dots),
-   then labels a point it has never seen. Points on the wrong side of the boundary are circled
-   until training fixes them, and the epoch / accuracy readout is worked out from the drawing. */
-type Curve = readonly [number, number, number, number, number, number, number, number]; // x0 y0 c1 c2 x1 y1
-const BOUNDARY: readonly Curve[] = [
-  [6, 62, 50, 64, 90, 74, 134, 80], // epoch 1: nearly flat, tilted the wrong way
-  [6, 78, 48, 84, 84, 56, 134, 60],
-  [6, 86, 52, 92, 76, 50, 134, 46],
-  [6, 96, 54, 104, 66, 30, 134, 36], // trained: an S-curve
-];
-const EPOCHS = [1, 8, 20, 40];
-const RINGS = [[18, 72], [30, 86], [36, 62], [46, 68], [54, 50], [68, 40], [80, 26], [98, 22], [116, 24], [62, 60]] as const;
-const DOTS = [[22, 112], [40, 106], [58, 100], [72, 84], [86, 70], [100, 58], [112, 70], [124, 52], [92, 98], [118, 96]] as const;
-const UNSEEN = [34, 99] as const;
-const FRAME = { x: 6, y: 10, w: 128, h: 110 };
+/* The three concept cards each show one of my own projects doing the thing the card describes,
+   the same way it appears in that project's video. Each runs on one looping clock, so its parts
+   stay in step even when the browser slows animation down. */
 
-/** Height of the boundary at x (the curve runs left to right, so sampling it is enough). */
-function curveY([x0, y0, c1x, c1y, c2x, c2y, x1, y1]: Curve, x: number) {
-  let best = [x0, y0];
-  for (let i = 0; i <= 200; i++) {
-    const t = i / 200;
-    const u = 1 - t;
-    const bx = u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x1;
-    if (Math.abs(bx - x) < Math.abs(best[0] - x)) best = [bx, u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y1];
-  }
-  return best[1];
-}
-const linePath = ([x0, y0, c1x, c1y, c2x, c2y, x1, y1]: Curve) => `M${x0} ${y0} C${c1x} ${c1y} ${c2x} ${c2y} ${x1} ${y1}`;
-// the rings' side of the boundary, shaded
-const regionPath = (c: Curve) => `${linePath(c)} L${c[6]} ${FRAME.y} L${c[0]} ${FRAME.y} Z`;
-// which points each boundary gets wrong (rings belong above it, dots below)
-const WRONG = BOUNDARY.map((c) => [
-  ...RINGS.map(([x, y]) => y >= curveY(c, x)),
-  ...DOTS.map(([x, y]) => y <= curveY(c, x)),
-]);
-const ACCURACY = WRONG.map((w) => Math.round((100 * w.filter((bad) => !bad).length) / w.length));
-
-// The timeline, in seconds. One clock drives the boundary, the circles, the readout and the new
-// point, so they stay in step even when the browser slows animation down.
-const SHOW_LINE = [0.45, 0.85]; // the first boundary fades in
-const TRAIN_AT = [0.9, 1.55, 2.3, 3.0]; // when the boundary reaches each training step
-const ASK = 3.35; // the new point appears as "?"
-const LABEL = 4.15; // ...and gets its label
-const END = 4.6;
-
-function LearnArt() {
-  const still = useReducedMotion();
-  const clock = useMotionValue(still ? END : 0);
-  const [step, setStep] = useState(still ? 3 : 0);
-  const [unseen, setUnseen] = useState<0 | 1 | 2>(still ? 2 : 0); // hidden, "?", labelled
-
+/** Seconds from 0 to `length`, starting again at the end; held at `stillAt` under reduced motion. */
+function useLoop(length: number, stillAt: number) {
+  const still = useReducedMotion() ?? false;
+  const t = useMotionValue(still ? stillAt : 0);
   useEffect(() => {
     if (still) {
-      clock.set(END); // reduced motion: show the trained result straight away
+      t.set(stillAt);
       return;
     }
-    const run = animate(clock, END, { duration: END, ease: "linear" });
+    const run = animate(t, [0, length], { duration: length, ease: "linear", repeat: Infinity });
     return () => run.stop();
-  }, [still, clock]);
-  useMotionValueEvent(clock, "change", (t) => {
-    setStep(Math.max(0, TRAIN_AT.filter((at) => t >= at).length - 1));
-    setUnseen(t >= LABEL ? 2 : t >= ASK ? 1 : 0);
-  });
+  }, [still, t, length, stillAt]);
+  return t;
+}
+const progress = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+const smooth = (p: number) => p * p * (3 - 2 * p);
+const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
 
-  const ease = TRAIN_AT.slice(1).map(() => easeInOut);
-  const line = useTransform(clock, TRAIN_AT, BOUNDARY.map(linePath), { ease });
-  const region = useTransform(clock, TRAIN_AT, BOUNDARY.map(regionPath), { ease });
-  const shown = useTransform(clock, SHOW_LINE, [0, 1]);
-  const lineOpacity = useTransform(shown, (v) => v * 0.9);
-  const points = [...RINGS.map((p) => ({ p, ring: true })), ...DOTS.map((p) => ({ p, ring: false }))];
+/** A small dark caption in a photo's corner. */
+function PhotoCaption({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 backdrop-blur-sm">
+      {children}
+    </span>
+  );
+}
+
+/* Machine learning: Stallion learning to spot a fighter jet, as in its video. A general detector's
+   loose grey "airplane" box tightens onto the Super Hornet as training runs, then becomes
+   Stallion's yellow "fighter-jet" box. */
+const JET_PHOTO = { src: "/images/super-hornet.webp", w: 640, h: 425 };
+const GUESS = { x: 150, y: 24, w: 470, h: 380 }; // where the untrained box starts: too big and off to one side
+const JET = { x: 40, y: 48, w: 548, h: 322 }; // the jet itself, from the photo
+const LEARN = { show: 0.25, train: 0.9, learned: 2.9, fade: 5.6, end: 6.2 }; // seconds
+const YELLOW = "#FEED00";
+
+function LearnArt() {
+  const t = useLoop(LEARN.end, 4);
+  const box = useRef<SVGRectElement>(null);
+  const tag = useRef<SVGGElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const [learned, setLearned] = useState(false);
+
+  const apply = useCallback((now: number) => {
+    const p = smooth(progress(now, LEARN.train, LEARN.learned));
+    const r = { x: lerp(GUESS.x, JET.x, p), y: lerp(GUESS.y, JET.y, p), w: lerp(GUESS.w, JET.w, p), h: lerp(GUESS.h, JET.h, p) };
+    const shown = Math.min(progress(now, LEARN.show, LEARN.show + 0.35), 1 - progress(now, LEARN.fade, LEARN.end));
+    if (box.current) {
+      box.current.setAttribute("x", r.x.toFixed(1));
+      box.current.setAttribute("y", r.y.toFixed(1));
+      box.current.setAttribute("width", r.w.toFixed(1));
+      box.current.setAttribute("height", r.h.toFixed(1));
+      box.current.style.opacity = shown.toFixed(3);
+    }
+    if (tag.current) {
+      tag.current.setAttribute("transform", `translate(${r.x.toFixed(1)} ${r.y.toFixed(1)})`);
+      tag.current.style.opacity = shown.toFixed(3);
+    }
+    if (bar.current) bar.current.style.transform = `scaleX(${progress(now, LEARN.train, LEARN.learned).toFixed(3)})`;
+    setLearned(now >= LEARN.learned && now < LEARN.fade + 0.3);
+  }, []);
+  useEffect(() => apply(t.get()), [apply, t]);
+  useMotionValueEvent(t, "change", apply);
 
   return (
-    <svg viewBox="0 0 140 140" className={svgClass} aria-hidden>
-      <rect x={FRAME.x} y={FRAME.y} width={FRAME.w} height={FRAME.h} rx={9} fill="none" stroke="currentColor" strokeOpacity={0.12} />
-      <motion.path d={region} fill="currentColor" fillOpacity={0.07} style={{ opacity: shown }} />
-      <motion.path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" style={{ opacity: lineOpacity }} />
-
-      {points.map(({ p: [x, y] }, i) =>
-        WRONG.some((w) => w[i]) ? <WrongMark key={`h${i}`} x={x} y={y} i={i} clock={clock} /> : null,
-      )}
-
-      {points.map(({ p: [x, y], ring }, i) => (
-        <motion.circle
-          key={i}
-          cx={x}
-          cy={y}
-          r={2.5}
-          fill={ring ? "none" : "currentColor"}
-          fillOpacity={0.85}
-          stroke={ring ? "currentColor" : "none"}
-          strokeWidth={1.2}
-          initial={still ? false : { scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.05 + i * 0.02, type: "spring", bounce: 0.5, duration: 0.4 }}
-          style={{ transformOrigin: `${x}px ${y}px` }}
+    <div className="absolute inset-0 overflow-hidden" style={{ background: "linear-gradient(#99B0D2, #97AACA)" }}>
+      <svg viewBox={`0 0 ${JET_PHOTO.w} ${JET_PHOTO.h}`} className="absolute inset-0 size-full" role="img" aria-label="Stallion learning to spot an F/A-18 Super Hornet">
+        <image href={JET_PHOTO.src} width={JET_PHOTO.w} height={JET_PHOTO.h} />
+        <rect
+          ref={box}
+          rx={10}
+          fill="none"
+          stroke={learned ? YELLOW : "#E4E4E7"}
+          strokeWidth={learned ? 7 : 6}
+          strokeDasharray={learned ? undefined : "22 14"}
         />
-      ))}
-
-      {/* the point it has never seen: a question mark, then its label */}
-      {unseen === 1 && (
-        <motion.g
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", bounce: 0.5, duration: 0.45 }}
-          style={{ transformOrigin: `${UNSEEN[0]}px ${UNSEEN[1]}px` }}
-        >
-          <circle cx={UNSEEN[0]} cy={UNSEEN[1]} r={4.2} fill="none" stroke="currentColor" strokeWidth={1} strokeDasharray="1.6 1.4" />
-          <text x={UNSEEN[0]} y={UNSEEN[1] + 2} fontSize={5.5} textAnchor="middle" className="fill-current font-mono">
-            ?
+        <g ref={tag}>
+          <rect width={learned ? 232 : 186} height={58} rx={10} fill={learned ? YELLOW : "#E4E4E7"} />
+          <text x={16} y={40} fontSize={38} fontWeight={600} fill="#18181B" className="font-mono">
+            {learned ? "fighter-jet" : "airplane"}
           </text>
-        </motion.g>
-      )}
-      {unseen === 2 && (
-        <>
-          {!still && (
-            <motion.circle
-              cx={UNSEEN[0]}
-              cy={UNSEEN[1]}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={0.8}
-              initial={{ r: 3, opacity: 0.7 }}
-              animate={{ r: 11, opacity: 0 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-            />
-          )}
-          <motion.circle
-            cx={UNSEEN[0]}
-            cy={UNSEEN[1]}
-            r={3.4}
-            fill="currentColor"
-            initial={still ? false : { scale: 0.4 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", bounce: 0.55, duration: 0.45 }}
-            style={{ transformOrigin: `${UNSEEN[0]}px ${UNSEEN[1]}px` }}
-          />
-        </>
-      )}
-
-      <g className="fill-current font-mono" fontSize={7} opacity={0.5}>
-        <text x={FRAME.x + 1} y={133}>
-          epoch {String(EPOCHS[step]).padStart(2, "0")}
-        </text>
-        <text x={FRAME.x + FRAME.w - 1} y={133} textAnchor="end">
-          acc {ACCURACY[step]}%
-        </text>
-      </g>
-    </svg>
+        </g>
+      </svg>
+      <PhotoCaption>
+        {learned ? (
+          "Stallion"
+        ) : (
+          <>
+            training
+            <span className="relative h-[3px] w-8 overflow-hidden rounded-full bg-white/25">
+              <span ref={bar} className="absolute inset-0 origin-left rounded-full bg-white" style={{ transform: "scaleX(0)" }} />
+            </span>
+          </>
+        )}
+      </PhotoCaption>
+    </div>
   );
 }
 
-/** A dashed circle around a point the boundary currently gets wrong. */
-function WrongMark({ x, y, i, clock }: { x: number; y: number; i: number; clock: MotionValue<number> }) {
-  const on = WRONG.map((w) => (w[i] ? 0.6 : 0));
-  const opacity = useTransform(clock, [SHOW_LINE[0], SHOW_LINE[1], ...TRAIN_AT.slice(1)], [0, on[0], ...on.slice(1)], {
-    ease: easeInOut,
-  });
-  return (
-    <motion.circle cx={x} cy={y} r={5.6} fill="none" stroke="currentColor" strokeWidth={0.9} strokeDasharray="1.6 1.6" style={{ opacity }} />
-  );
-}
-
-/* Transformers: each word attends to the others; line weight is how much. */
-const TOKENS = ["The", "model", "reads", "every", "word"];
-const WEIGHTS = [
-  [0.55, 0.3, 0.05, 0.05, 0.05],
-  [0.2, 0.35, 0.3, 0.05, 0.1],
-  [0.05, 0.45, 0.2, 0.1, 0.2],
-  [0.05, 0.05, 0.15, 0.3, 0.45],
-  [0.05, 0.2, 0.35, 0.25, 0.15],
+/* Transformers: Athena-3 answering the prompt from its video, one token at a time. As each token
+   is written, the earlier words it pays attention to light up, more for the ones that matter most. */
+const WORDS = ["Explain", "entropy", "Entropy", "measures", "how", "spread", "out", "energy", "is", "."];
+const PROMPT_LENGTH = 2;
+// for each word Athena writes: how strongly it attends to each earlier word (by index in WORDS)
+const ATTENDS: Record<number, number>[] = [
+  { 1: 0.95, 0: 0.35 },
+  { 2: 0.85, 0: 0.3 },
+  { 3: 0.7, 0: 0.35 },
+  { 4: 0.6, 3: 0.55 },
+  { 5: 0.95 },
+  { 2: 0.65, 5: 0.5, 3: 0.3 },
+  { 7: 0.75, 4: 0.4 },
+  { 2: 0.45, 8: 0.3 },
 ];
-const rowY = (i: number) => 18 + i * 23;
+const TOKEN_AT = (i: number) => 0.6 + i * 0.55;
+const WRITE = { done: TOKEN_AT(ATTENDS.length - 1) + 0.55, fade: 7, end: 7.5 };
 
 function AttentionArt() {
-  const still = useReducedMotion();
-  const [focus, setFocus] = useState(1);
-  useEffect(() => {
-    if (still) return;
-    const t = setInterval(() => setFocus((f) => (f + 1) % TOKENS.length), 1500);
-    return () => clearInterval(t);
-  }, [still]);
-  const w = WEIGHTS[focus];
+  const t = useLoop(WRITE.end, 5);
+  const [written, setWritten] = useState(0); // how many reply words are on screen
+  const [phase, setPhase] = useState<"writing" | "done" | "fading">("writing");
+  const apply = useCallback((now: number) => {
+    setWritten(ATTENDS.filter((_, i) => now >= TOKEN_AT(i)).length);
+    setPhase(now >= WRITE.fade ? "fading" : now >= WRITE.done ? "done" : "writing");
+  }, []);
+  useEffect(() => apply(t.get()), [apply, t]);
+  useMotionValueEvent(t, "change", apply);
+
+  const writing = written > 0 && phase === "writing";
+  const fading = phase === "fading";
+  const focus = writing ? ATTENDS[written - 1] : {};
+  const word = (i: number) => (
+    <span key={i} className="relative">
+      <span
+        aria-hidden
+        className="absolute -inset-x-[2px] -inset-y-px rounded-[3px] bg-current transition-opacity duration-300"
+        style={{ opacity: (focus[i] ?? 0) * 0.3 }}
+      />
+      <span className="relative">{WORDS[i]}</span>
+    </span>
+  );
 
   return (
-    <svg viewBox="0 0 140 140" className={svgClass} aria-hidden>
-      {TOKENS.map((_, j) => (
-        <motion.path
-          key={j}
-          d={`M52 ${rowY(focus)} C70 ${rowY(focus)}, 70 ${rowY(j)}, 88 ${rowY(j)}`}
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          animate={{ d: `M52 ${rowY(focus)} C70 ${rowY(focus)}, 70 ${rowY(j)}, 88 ${rowY(j)}`, opacity: 0.12 + w[j] * 0.88, strokeWidth: 0.6 + w[j] * 3.2 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        />
-      ))}
-      {TOKENS.map((t, i) => (
-        <g key={`l${t}`}>
-          <motion.rect
-            x={6}
-            y={rowY(i) - 8}
-            width={46}
-            height={16}
-            rx={5}
-            fill="currentColor"
-            animate={{ fillOpacity: i === focus ? 0.92 : 0.08 }}
-            transition={{ duration: 0.35 }}
-          />
-          <motion.text
-            x={29}
-            y={rowY(i) + 3}
-            textAnchor="middle"
-            fontSize={8.5}
-            className="fill-current"
-            animate={{ opacity: i === focus ? 0 : 0.75 }}
-            transition={{ duration: 0.25 }}
-          >
-            {t}
-          </motion.text>
-          <motion.text
-            x={29}
-            y={rowY(i) + 3}
-            textAnchor="middle"
-            fontSize={8.5}
-            fontWeight={600}
-            className="fill-background"
-            animate={{ opacity: i === focus ? 1 : 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            {t}
-          </motion.text>
-        </g>
-      ))}
-      {TOKENS.map((t, j) => (
-        <g key={`r${t}`}>
-          <motion.rect
-            x={88}
-            y={rowY(j) - 8}
-            width={46}
-            height={16}
-            rx={5}
-            fill="currentColor"
-            animate={{ fillOpacity: 0.06 + w[j] * 0.35 }}
-            transition={{ duration: 0.5 }}
-          />
-          <text x={111} y={rowY(j) + 3} textAnchor="middle" fontSize={8.5} className="fill-current" opacity={0.8}>
-            {t}
-          </text>
-        </g>
-      ))}
-      <text x={70} y={134} textAnchor="middle" fontSize={8} className="fill-current font-mono" opacity={0.45}>
-        attention
-      </text>
-    </svg>
+    <div className="absolute inset-0 flex flex-col bg-muted/40 p-3 text-foreground" role="img" aria-label="Athena-3 writing an answer, paying attention to earlier words">
+      <p className="flex items-center gap-1.5 font-mono text-[9.5px] text-subtle">
+        <span className="size-1.5 rounded-full bg-current" />
+        Athena-3-14B
+      </p>
+      <p className="mt-2 font-mono text-[10px] leading-4 text-muted-foreground">
+        › {word(0)} {word(1)}
+      </p>
+      <motion.p
+        className="mt-1.5 text-[12.5px] leading-[19px] font-medium tracking-tight"
+        animate={{ opacity: fading ? 0 : 1 }}
+        transition={{ duration: 0.4 }}
+      >
+        {WORDS.slice(PROMPT_LENGTH, PROMPT_LENGTH + written).map((w, k) => {
+          const i = PROMPT_LENGTH + k;
+          return (
+            <Fragment key={i}>
+              {k > 0 && w !== "." && " "}
+              <motion.span
+                className="inline-block"
+                initial={{ opacity: 0, y: 2, filter: "blur(3px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                transition={{ duration: 0.3 }}
+              >
+                {word(i)}
+              </motion.span>
+            </Fragment>
+          );
+        })}
+        {writing && <span className="ml-0.5 inline-block h-[13px] w-[5px] translate-y-[2px] animate-pulse rounded-[1px] bg-current" />}
+      </motion.p>
+      <p className="mt-auto pt-2 font-mono text-[9px] text-subtle">{writing ? "attention" : "next-token prediction"}</p>
+    </div>
   );
 }
 
-/* Diffusion: a picture (sun over hills) is recovered from noise one step at a time. */
-const PICTURE = [
-  ".........",
-  ".....oOo.",
-  ".....OOO.",
-  ".....oOo.",
-  ".........",
-  ".o.......",
-  "oOo...o..",
-  "OOOo.oOoo",
-  "OOOOOOOOO",
-];
-const TARGET = PICTURE.flatMap((row) => [...row].map((c) => (c === "O" ? 0.9 : c === "o" ? 0.45 : 0.06)));
-const STEPS = 8;
-const CELL = 11;
-const GAP_PX = 2;
-const GRID = 9 * CELL + 8 * GAP_PX;
+/* Diffusion: OdysseyXL 3.0's mountain coming out of noise, as in its video. A coarse field of
+   coloured noise fades while the picture sharpens out of a blur, then it all starts again. */
+const MOUNTAIN = "/images/terms/odysseyxl-mountain.webp";
+const DENOISE = { start: 0.35, clean: 2.6, hold: 5.4, end: 6.0 }; // seconds
+const DIFFUSION_STEPS = 30;
 
-const noiseFrame = () => TARGET.map(() => Math.random());
+function paintNoise(canvas: HTMLCanvasElement) {
+  const c = canvas.getContext("2d");
+  if (!c) return;
+  const img = c.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < img.data.length; i += 4) {
+    img.data[i] = 60 + Math.random() * 160;
+    img.data[i + 1] = 50 + Math.random() * 140;
+    img.data[i + 2] = 70 + Math.random() * 150;
+    img.data[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+}
 
 function DiffusionArt() {
-  const still = useReducedMotion();
-  const [state, setState] = useState<{ step: number; noise: number[] }>({ step: still ? 0 : STEPS, noise: TARGET.map(() => 0.5) });
+  const t = useLoop(DENOISE.end, DENOISE.clean + 0.5);
+  const photo = useRef<HTMLImageElement>(null);
+  const noise = useRef<HTMLCanvasElement>(null);
+  const lastNoise = useRef(-1);
+  const [label, setLabel] = useState(`step 0/${DIFFUSION_STEPS}`);
 
-  useEffect(() => {
-    if (still) return;
-    let step = STEPS;
-    let t: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setState({ step, noise: noiseFrame() });
-      if (step > 0) {
-        step -= 1;
-        t = setTimeout(tick, 280);
-      } else {
-        // hold the clean picture, then start again from pure noise
-        t = setTimeout(() => {
-          step = STEPS;
-          tick();
-        }, 2200);
+  const apply = useCallback((now: number) => {
+    // p: 0 is pure noise, 1 the finished picture; it runs back to noise before the next loop
+    const p = now < DENOISE.hold ? smooth(progress(now, DENOISE.start, DENOISE.clean)) : 1 - smooth(progress(now, DENOISE.hold, DENOISE.end));
+    if (photo.current) photo.current.style.filter = `blur(${((1 - p) * 10).toFixed(2)}px) saturate(${(0.4 + 0.6 * p).toFixed(3)})`;
+    if (noise.current) {
+      noise.current.style.opacity = (1 - p).toFixed(3);
+      const frame = Math.floor(now * 12); // new noise 12 times a second, like the video
+      if (p < 1 && frame !== lastNoise.current) {
+        lastNoise.current = frame;
+        paintNoise(noise.current);
       }
-    };
-    tick();
-    return () => clearTimeout(t);
-  }, [still]);
-
-  const a = state.step / STEPS; // how much noise is left
-  const off = (140 - GRID) / 2;
+    }
+    setLabel(p >= 1 ? "OdysseyXL 3.0" : `step ${Math.round(p * DIFFUSION_STEPS)}/${DIFFUSION_STEPS}`);
+  }, []);
+  useEffect(() => apply(t.get()), [apply, t]);
+  useMotionValueEvent(t, "change", apply);
 
   return (
-    <svg viewBox="0 0 140 140" className={svgClass} aria-hidden>
-      {TARGET.map((v, i) => {
-        const value = v * (1 - a) + state.noise[i] * a;
-        return (
-          <rect
-            key={i}
-            x={off + (i % 9) * (CELL + GAP_PX)}
-            y={off - 6 + Math.floor(i / 9) * (CELL + GAP_PX)}
-            width={CELL}
-            height={CELL}
-            rx={2.5}
-            fill="currentColor"
-            fillOpacity={0.05 + value * 0.85}
-            style={{ transition: "fill-opacity 260ms ease-out" }}
-          />
-        );
-      })}
-      <text x={70} y={134} textAnchor="middle" fontSize={8} className="fill-current font-mono" opacity={0.45}>
-        {state.step === 0 ? "denoised" : `step ${STEPS - state.step}/${STEPS}`}
-      </text>
-    </svg>
+    <div className="absolute inset-0 overflow-hidden bg-[#2a2420]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={photo}
+        src={MOUNTAIN}
+        alt="A snow-capped mountain at sunset, made by OdysseyXL 3.0"
+        className="absolute inset-0 size-full scale-110 object-cover"
+      />
+      <canvas ref={noise} width={36} height={36} aria-hidden className="absolute inset-0 size-full object-cover" />
+      <PhotoCaption>{label}</PhotoCaption>
+    </div>
   );
 }
 
