@@ -16,6 +16,7 @@ import {
 import { sections, type SectionId } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { ProjectsSection } from "./projects-section";
+import { ReferenceFan } from "./reference-fan";
 import { Mark } from "../ui/mark";
 import { IssuerBadge, SkillChip } from "../ui/skill-chip";
 import { HoverPreview } from "../ui/hover-preview";
@@ -289,6 +290,12 @@ export function ClassicView({
                   )}
                 </div>
               ))}
+            </div>
+            <div className="mt-14">
+              <BlurFade inView>
+                <p className="mb-6 text-xs font-medium text-subtle">References</p>
+              </BlurFade>
+              <ReferenceFan />
             </div>
           </Section>
 

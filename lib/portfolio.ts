@@ -187,6 +187,7 @@ export type EducationKind = "education" | "certificate";
 export const education: { kind: EducationKind; title: string; org: string; period: string; href: string }[] = [
   { kind: "certificate", title: "CS50x: Introduction to Computer Science", org: "Harvard University", period: "2026 — Present", href: "https://cs50.harvard.edu/x/2026/" },
   { kind: "certificate", title: "Claude Code in Action", org: "Anthropic", period: "2026", href: "https://verify.skilljar.com/c/zeia6huuexu4" },
+  { kind: "certificate", title: "Bronze Award", org: "The Duke of Edinburgh's International Award", period: "2026", href: "/images/certificates/dofe-bronze.webp" },
   { kind: "certificate", title: "LLM Course", org: "Hugging Face", period: "2025", href: "https://huggingface.co/learn/llm-course" },
   { kind: "certificate", title: "Introduction to Artificial Intelligence", org: "TAFE NSW", period: "2025", href: "/tafe-ai-microskill.pdf" },
   { kind: "certificate", title: "Building Neural Networks with PyTorch", org: "CodeSignal", period: "2024 — 2025", href: "https://codesignal.com/learn/certificates/cm4f4plwd000cmgla9jg5zfv6/course-paths/41" },
@@ -200,10 +201,22 @@ export const education: { kind: EducationKind; title: string; org: string; perio
  */
 export const certificatePreviews: Record<string, { src: string; width: number; height: number }> = {
   "Claude Code in Action": { src: "/images/certificates/claude-code-in-action.webp", width: 752, height: 570 },
+  "Bronze Award": { src: "/images/certificates/dofe-bronze.webp", width: 800, height: 1153 },
   "Introduction to Artificial Intelligence": { src: "/images/certificates/tafe-intro-to-ai.webp", width: 600, height: 849 },
   "Building Neural Networks with PyTorch": { src: "/images/certificates/codesignal-pytorch.webp", width: 731, height: 548 },
   "Python Developer": { src: "/images/certificates/sololearn-python.webp", width: 719, height: 508 },
 };
+
+/**
+ * My references, shown as a fan of blurred cards under the certificates. The pictures are blurred
+ * before they're saved, so the letters themselves (and the referee's contact details) are never on
+ * the site: people ask for them with the button instead. The middle card is drawn a little bigger.
+ */
+export const referenceCards = [
+  { label: "Work experience", from: "Hometown Pharmacy", src: "/images/references/work-experience-blurred.webp" },
+  { label: "Character reference", from: "Steam Explorers", src: "/images/references/reference-blurred.webp" },
+  { label: "Resume", from: "", src: "/images/references/resume-blurred.webp" },
+];
 
 /** Education and certificates as the two columns the page shows. */
 export const educationGroups = [

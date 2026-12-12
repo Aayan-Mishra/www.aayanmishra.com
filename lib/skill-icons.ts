@@ -21,7 +21,7 @@ import {
   siTensorflow,
   siVercel,
 } from "simple-icons";
-import { AWS, NSW_WARATAH, OPENAI, UNSLOTH } from "./skill-icons-traced";
+import { AWS, DOFE_EMBLEM, NSW_WARATAH, OPENAI, UNSLOTH } from "./skill-icons-traced";
 
 export type SkillIcon =
   | { kind: "svg"; path: string; viewBox: string; hex: string; fillRule?: "evenodd" }
@@ -78,6 +78,8 @@ export const issuerIcons: Record<string, SkillIcon> = {
   Anthropic: si(siAnthropic),
   "Hugging Face": si(siHuggingface),
   "TAFE NSW": { kind: "svg", path: NSW_WARATAH.path, viewBox: NSW_WARATAH.viewBox, hex: "D7153A", fillRule: "evenodd" },
+  // bronze, sampled from the award's title on the certificate
+  "The Duke of Edinburgh's International Award": { kind: "svg", path: DOFE_EMBLEM.path, viewBox: DOFE_EMBLEM.viewBox, hex: "BA8748", fillRule: "evenodd" },
   CodeSignal: si(siCodesignal),
   Sololearn: si(siSololearn),
 };
