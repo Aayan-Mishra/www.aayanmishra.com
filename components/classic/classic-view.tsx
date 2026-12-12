@@ -4,6 +4,7 @@ import { motion, useScroll, useSpring } from "motion/react";
 import { ArrowUpRight, Award, FileText, Mail } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
+  certificatePreviews,
   educationGroups,
   events,
   experience,
@@ -16,7 +17,8 @@ import { sections, type SectionId } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { ProjectsSection } from "./projects-section";
 import { Mark } from "../ui/mark";
-import { SkillChip } from "../ui/skill-chip";
+import { IssuerBadge, SkillChip } from "../ui/skill-chip";
+import { HoverPreview } from "../ui/hover-preview";
 import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
 import { BlurFade, GithubIcon, LinkedinIcon, RoleLine, Tag, TextReveal, XIcon, ease } from "../ui/primitives";
@@ -269,16 +271,18 @@ export function ClassicView({
                       </div>
                     </BlurFade>
                   ) : (
-                    <div className="relative ml-1.5 border-l border-border">
+                    <div className="relative ml-3 border-l border-border">
                       {g.items.map((e, i) => (
-                        <BlurFade inView delay={gi * 0.05 + i * 0.05} key={e.title} className="relative pb-6 pl-6 last:pb-0">
-                          <span className="absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-background ring-[1.5px] ring-foreground/40" />
-                          <a href={e.href} target="_blank" rel="noreferrer" className="group block">
-                            <p className="font-medium decoration-border-strong underline-offset-4 group-hover:underline">{e.title}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {e.org} · {e.period}
-                            </p>
-                          </a>
+                        <BlurFade inView delay={gi * 0.05 + i * 0.05} key={e.title} className="relative pb-6 pl-7 last:pb-0">
+                          <HoverPreview image={certificatePreviews[e.title]}>
+                            <a href={e.href} target="_blank" rel="noreferrer" className="group block">
+                              <IssuerBadge org={e.org} className="absolute top-0 -left-[12.5px] size-6 rounded-full" logoClassName="size-3.5" />
+                              <p className="font-medium decoration-border-strong underline-offset-4 group-hover:underline">{e.title}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {e.org} · {e.period}
+                              </p>
+                            </a>
+                          </HoverPreview>
                         </BlurFade>
                       ))}
                     </div>

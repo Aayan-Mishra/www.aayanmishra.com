@@ -193,6 +193,18 @@ export const education: { kind: EducationKind; title: string; org: string; perio
   { kind: "certificate", title: "Python Developer", org: "Sololearn", period: "2024 — 2025", href: "https://www.sololearn.com/certificates/CC-HIOWA4X8" },
 ];
 
+/**
+ * Pictures of the certificates, shown when you hover one. Kept apart from `education` so Bloom's
+ * get_education tool doesn't pass image paths to the model. CS50x is still in progress and the
+ * Hugging Face link is the course itself, so those two have no picture yet.
+ */
+export const certificatePreviews: Record<string, { src: string; width: number; height: number }> = {
+  "Claude Code in Action": { src: "/images/certificates/claude-code-in-action.webp", width: 752, height: 570 },
+  "Introduction to Artificial Intelligence": { src: "/images/certificates/tafe-intro-to-ai.webp", width: 600, height: 849 },
+  "Building Neural Networks with PyTorch": { src: "/images/certificates/codesignal-pytorch.webp", width: 731, height: 548 },
+  "Python Developer": { src: "/images/certificates/sololearn-python.webp", width: 719, height: 508 },
+};
+
 /** Education and certificates as the two columns the page shows. */
 export const educationGroups = [
   { label: "Education", items: education.filter((e) => e.kind === "education") },

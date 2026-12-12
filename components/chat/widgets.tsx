@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/blog-date";
 import type { BlogCardPost, WidgetSpec } from "@/lib/tool-widgets";
 import {
   education,
+  certificatePreviews,
   educationGroups,
   events,
   experience,
@@ -18,7 +19,8 @@ import {
 } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
 import { GithubIcon, LinkedinIcon, RoleLine, Tag, XIcon, ease } from "../ui/primitives";
-import { SkillChip } from "../ui/skill-chip";
+import { IssuerBadge, SkillChip } from "../ui/skill-chip";
+import { HoverPreview } from "../ui/hover-preview";
 import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
 import { LinkRow, ProjectImage, Tags } from "./card-parts";
@@ -227,25 +229,24 @@ function EducationWidget() {
             <p className="px-4 pt-3 pb-1 text-xs font-medium text-subtle">{g.label}</p>
             <div className="divide-y divide-border">
               {g.items.map((e) => (
-                <motion.a
-                  key={e.title}
-                  {...item(k++)}
-                  href={e.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
-                >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border">
-                    {e.org[0]}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{e.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {e.org} · {e.period}
-                    </p>
-                  </div>
-                  <ArrowUpRight className="size-4 shrink-0 text-subtle transition group-hover:text-foreground" />
-                </motion.a>
+                <HoverPreview key={e.title} image={certificatePreviews[e.title]}>
+                  <motion.a
+                    {...item(k++)}
+                    href={e.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                  >
+                    <IssuerBadge org={e.org} className="size-8 rounded-lg bg-muted" logoClassName="size-4" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{e.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {e.org} · {e.period}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="size-4 shrink-0 text-subtle transition group-hover:text-foreground" />
+                  </motion.a>
+                </HoverPreview>
               ))}
             </div>
           </div>

@@ -1,8 +1,34 @@
-import { brandColors, skillIcons } from "@/lib/skill-icons";
+import { brandColors, brandColorsOf, issuerIcons, skillIcons, type SkillIcon } from "@/lib/skill-icons";
 import { cn } from "@/lib/utils";
 
 export function SkillLogo({ name, className }: { name: string; className?: string }) {
-  const icon = skillIcons[name];
+  return <BrandLogo icon={skillIcons[name]} className={className} />;
+}
+
+/** A certificate issuer's logo in a round badge: monochrome, taking its brand colour when the parent `group` is hovered. */
+export function IssuerBadge({ org, className, logoClassName }: { org: string; className?: string; logoClassName?: string }) {
+  const icon = issuerIcons[org];
+  const c = brandColorsOf(icon);
+  return (
+    <span
+      aria-hidden
+      style={{ "--brand": c.light, "--brand-dark": c.dark } as React.CSSProperties}
+      className={cn("grid shrink-0 place-items-center bg-background ring-1 ring-border transition-shadow duration-200 group-hover:ring-border-strong", className)}
+    >
+      {icon?.kind === "svg" ? (
+        <BrandLogo icon={icon} className={cn(hoverColour, logoClassName)} />
+      ) : (
+        // no logo: a plain initial, which sits better in the round badge than the skills' boxed label
+        <span className={cn("text-[11px] leading-none font-semibold", hoverColour)}>{icon?.label ?? org[0]}</span>
+      )}
+    </span>
+  );
+}
+
+const hoverColour =
+  "text-muted-foreground transition-colors duration-200 group-hover:text-(--brand) group-focus-visible:text-(--brand) dark:group-hover:text-(--brand-dark) dark:group-focus-visible:text-(--brand-dark)";
+
+function BrandLogo({ icon, className }: { icon: SkillIcon | undefined; className?: string }) {
   if (!icon) return null;
   if (icon.kind === "text") {
     return (

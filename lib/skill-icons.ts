@@ -5,6 +5,7 @@
 import {
   siAnthropic,
   siCloudflare,
+  siCodesignal,
   siDocker,
   siGooglecloud,
   siHuggingface,
@@ -15,11 +16,12 @@ import {
   siPython,
   siPytorch,
   siScikitlearn,
+  siSololearn,
   siSupabase,
   siTensorflow,
   siVercel,
 } from "simple-icons";
-import { AWS, OPENAI, UNSLOTH } from "./skill-icons-traced";
+import { AWS, NSW_WARATAH, OPENAI, UNSLOTH } from "./skill-icons-traced";
 
 export type SkillIcon =
   | { kind: "svg"; path: string; viewBox: string; hex: string; fillRule?: "evenodd" }
@@ -60,21 +62,54 @@ export const skillIcons: Record<string, SkillIcon> = {
   Cloudflare: si(siCloudflare),
 };
 
+// Harvard's shield with its three open books (VE RI TAS), drawn by hand from the seal Aayan supplied:
+// the full seal's wreath and ribbon turn to mush at icon size.
+const HARVARD_SHIELD =
+  "M3 2.5H21V11c0 5.5-4.2 9.4-9 11.5C7.2 20.4 3 16.5 3 11Z" +
+  "M5 5h2.35v4.2H5ZM8.25 5h2.35v4.2H8.25ZM13.4 5h2.35v4.2H13.4ZM16.65 5h2.35v4.2h-2.35Z" +
+  "M9.2 12h2.35v4.2H9.2ZM12.45 12h2.35v4.2h-2.35Z";
+
+/**
+ * Logos for the organisations behind each certificate, keyed by `org` in lib/portfolio.ts.
+ * TAFE NSW shows the NSW Government waratah, as on its certificates.
+ */
+export const issuerIcons: Record<string, SkillIcon> = {
+  "Harvard University": { kind: "svg", path: HARVARD_SHIELD, viewBox: "0 0 24 24", hex: "A51C30", fillRule: "evenodd" },
+  Anthropic: si(siAnthropic),
+  "Hugging Face": si(siHuggingface),
+  "TAFE NSW": { kind: "svg", path: NSW_WARATAH.path, viewBox: NSW_WARATAH.viewBox, hex: "D7153A", fillRule: "evenodd" },
+  CodeSignal: si(siCodesignal),
+  Sololearn: si(siSololearn),
+};
+
 const luminance = (hex: string) => {
   const n = parseInt(hex, 16);
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
 
+/** WCAG relative luminance, for contrast against the dark background (#09090b). */
+const relativeLuminance = (hex: string) => {
+  const n = parseInt(hex, 16);
+  const lin = (c: number) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+};
+const DARK_BG = relativeLuminance("09090b");
+
 /**
  * Hover colours for a skill. Brands that would vanish on the background
  * (NumPy's navy in dark mode, Hugging Face yellow in light mode) fall back to the text colour.
+ * Dark mode checks real contrast, so deep reds like Harvard crimson and the NSW waratah keep their colour.
  */
 export function brandColors(name: string) {
-  const hex = skillIcons[name]?.hex;
+  return brandColorsOf(skillIcons[name]);
+}
+
+export function brandColorsOf(icon: SkillIcon | undefined) {
+  const hex = icon?.hex;
   if (!hex) return { light: "var(--foreground)", dark: "var(--foreground)" };
   const l = luminance(hex);
   return {
     light: l > 0.75 ? "var(--foreground)" : `#${hex}`,
-    dark: l < 0.3 ? "var(--foreground)" : `#${hex}`,
+    dark: (relativeLuminance(hex) + 0.05) / (DARK_BG + 0.05) < 2 ? "var(--foreground)" : `#${hex}`,
   };
 }
