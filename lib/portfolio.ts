@@ -28,12 +28,14 @@ export type Experience = {
   company: string;
   role: string;
   /** shown as a tag on the card */
-  type: "Paid" | "Volunteer";
+  type: "Paid" | "Volunteer" | "Work experience";
   period: string;
   logo: string;
   /** the company's website; leave out if it has none */
   href?: string;
   summary: string;
+  /** the reference I have from this role, sent on request (its blurred card is in `referenceCards`) */
+  reference?: string;
 };
 
 export const experience: Experience[] = [
@@ -55,6 +57,17 @@ export const experience: Experience[] = [
     logo: "/images/steam-explorers.webp",
     summary:
       "Helped develop and maintain the Steam Explorers website and platform, building and refining features, and looked after the computers used in their programs: servicing hardware and diagnosing and fixing hardware and software problems.",
+    reference: "Character reference",
+  },
+  {
+    company: "Hometown Pharmacy",
+    role: "Software Developer",
+    type: "Work experience",
+    period: "Dec 2025",
+    logo: "/images/hometown-pharmacy.webp",
+    summary:
+      "Built Hometown Pharmacy's intranet in one month: their stock management and inventory tracking system, along with the pharmacy's website and admin portal.",
+    reference: "Certificate of completion",
   },
 ];
 

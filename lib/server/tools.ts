@@ -74,13 +74,18 @@ const TOOLS: Record<string, ToolDef> = {
     },
   },
   get_experience: {
-    description: "Work experience (type says whether each role is paid or volunteer) and events he was invited to.",
+    description:
+      "Work experience (type says whether each role is paid, volunteer or work experience; reference names the reference he has from it), how to request his references, and events he was invited to.",
     parameters: noArgs,
     label: () => "Reading experience",
     doneLabel: () => "Read experience",
     run: () => ({
       result: {
         experience: experience.map(({ logo: _logo, ...e }) => e),
+        references: {
+          sentOnRequest: true,
+          howToRequest: `The "Request references" button under Education & certificates in Regular mode, or email ${profile.links.email} with the subject "Reference request".`,
+        },
         events,
       },
       meta: `${experience.length + events.length} entries`,

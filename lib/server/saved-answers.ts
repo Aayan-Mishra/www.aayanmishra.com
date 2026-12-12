@@ -54,12 +54,14 @@ const SAVED: Record<Starter, SavedAnswer> = {
   },
   "Where has he worked?": {
     tools: ["get_experience"],
-    valid: () => experience.length === 2 && events.length === 1,
+    valid: () => experience.length === 3 && events.length === 1,
     text: () =>
       `He volunteers with **Cohere Labs** as an Open Science Research Engineer, contributing to Global MMLU Lite, ` +
       `a multilingual benchmark, with a focus on English to Odia translation. He also worked as a software ` +
       `developer at **Steam Explorers**, a paid role from January 2025 to September 2026, helping build and maintain ` +
-      `their website and platform and looking after the computers used in their programs. Separately, he was ` +
+      `their website and platform and looking after the computers used in their programs. In December 2025 he did ` +
+      `work experience at **Hometown Pharmacy**, building their intranet: a stock management and inventory tracking ` +
+      `system, plus their website and admin portal. Separately, he was ` +
       `invited to attend the ` +
       `**AI Engineer Code Summit** in New York in November 2025.`,
   },

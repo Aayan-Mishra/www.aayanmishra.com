@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useScroll, useSpring } from "motion/react";
-import { ArrowUpRight, Award, FileText, Mail } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Award, FileText, Mail } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   certificatePreviews,
@@ -167,12 +167,14 @@ export function ClassicView({
           <Section id="experience" index={1} title="Experience & events">
             <p className="mb-4 text-xs font-medium text-subtle">Work</p>
             <div className="space-y-3">
-              {experience.map((e, i) => (
+              {experience.map((e, i) => {
+                // a role with a website is one big link; one without is a plain card, so its
+                // reference link can sit inside it
+                const Card = e.href ? "a" : "div";
+                return (
                 <BlurFade inView delay={i * 0.06} key={e.company}>
-                  <a
-                    href={e.href}
-                    target="_blank"
-                    rel="noreferrer"
+                  <Card
+                    {...(e.href && { href: e.href, target: "_blank", rel: "noreferrer" })}
                     className={cn(
                       "group flex gap-4 rounded-2xl border border-border bg-surface p-5 transition",
                       e.href && "hover:border-border-strong",
@@ -188,10 +190,24 @@ export function ClassicView({
                       </div>
                       <p className="text-sm text-muted-foreground">{e.role}</p>
                       <p className="mt-3 text-sm leading-6 text-foreground/75">{e.summary}</p>
+                      {e.reference && !e.href && (
+                        <a
+                          href="#references"
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            document.getElementById("references")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                          }}
+                          className="group/ref mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          {e.reference} available
+                          <ArrowDown className="size-3.5 transition-transform group-hover/ref:translate-y-0.5" />
+                        </a>
+                      )}
                     </div>
-                  </a>
+                  </Card>
                 </BlurFade>
-              ))}
+                );
+              })}
             </div>
 
             <p className="mt-10 mb-4 text-xs font-medium text-subtle">Events</p>
@@ -291,7 +307,7 @@ export function ClassicView({
                 </div>
               ))}
             </div>
-            <div className="mt-14">
+            <div id="references" className="mt-14 scroll-mt-24">
               <BlurFade inView>
                 <p className="mb-6 text-xs font-medium text-subtle">References</p>
               </BlurFade>
