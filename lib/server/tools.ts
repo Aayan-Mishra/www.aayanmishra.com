@@ -255,6 +255,7 @@ const FOLLOW_UPS: Record<string, string[]> = {
   compare_projects: ["Show me his timeline", "What's his tech stack?", "How can I contact him?"],
   get_timeline: ["Compare Athena and OdysseyXL", "Where has he worked?", "How can I contact him?"],
   search_blog: ["What else has he written?", "What projects has he built?", "How can I contact him?"],
+  run_stallion: ["How was Stallion trained?", "What is Senna?", "What other projects has he built?"],
 };
 
 export function followUpsFor(toolNames: string[]) {

@@ -3,6 +3,7 @@
 // that call into a card the UI renders from lib/portfolio.ts.
 // The browser runs the Groq backend's tool calls through this one function.
 
+import type { Detection } from "./chat-protocol";
 import { isTimelineKind, type TimelineKind } from "./milestones";
 import { projects } from "./portfolio";
 
@@ -25,7 +26,9 @@ export type WidgetSpec =
   | { type: "profile" }
   | { type: "compare"; slugs: string[] }
   | { type: "timeline"; include?: TimelineKind[] }
-  | { type: "blog"; posts: BlogCardPost[] };
+  | { type: "blog"; posts: BlogCardPost[] }
+  /** Stallion's boxes over the photo the visitor sent (the photo is added by lib/use-chat.ts) */
+  | { type: "detection"; model: string; detections: Detection[]; inferenceMs: number | null; image?: string };
 
 export type BlogCardPost = { slug: string; title: string; date: string; summary: string };
 
@@ -40,8 +43,21 @@ function blogPosts(v: unknown): BlogCardPost[] {
     .slice(0, 5);
 }
 
-export function widgetForTool(name: string, args: Record<string, unknown> = {}): WidgetSpec | undefined {
+/** Stallion's result, checked field by field (it arrives over the network). */
+function detectionSpec(v: unknown): WidgetSpec | undefined {
+  if (!v || typeof v !== "object" || "error" in v) return undefined;
+  const r = v as Record<string, unknown>;
+  const n = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  const detections = (Array.isArray(r.detections) ? r.detections : [])
+    .filter((d): d is Detection => !!d && typeof d === "object" && typeof d.label === "string" && n(d.confidence) && Array.isArray(d.box) && d.box.length === 4 && d.box.every(n))
+    .slice(0, 20);
+  return { type: "detection", model: typeof r.model === "string" ? r.model : "Stallion", detections, inferenceMs: n(r.inferenceMs) ? (r.inferenceMs as number) : null };
+}
+
+export function widgetForTool(name: string, args: Record<string, unknown> = {}, result?: unknown): WidgetSpec | undefined {
   switch (name) {
+    case "run_stallion":
+      return detectionSpec(result);
     case "get_projects":
       return { type: "projects", slugs: Array.isArray(args.slugs) ? (args.slugs as string[]) : undefined };
     case "get_project":
@@ -75,10 +91,14 @@ export function widgetForTool(name: string, args: Record<string, unknown> = {}):
   }
 }
 
-/** The card for a turn is the one from the last tool that has a card. */
-export function widgetForCalls(calls: { name: string; args: Record<string, unknown> }[]) {
+/** The card for a turn is the one from the last tool that has a card, except that Stallion's
+ *  boxes always win: the visitor sent a photo to see them. */
+export function widgetForCalls(calls: { name: string; args: Record<string, unknown>; result?: unknown }[]) {
+  const stallion = calls.find((c) => c.name === "run_stallion");
+  const boxes = stallion && widgetForTool(stallion.name, stallion.args, stallion.result);
+  if (boxes) return boxes;
   for (let i = calls.length - 1; i >= 0; i--) {
-    const w = widgetForTool(calls[i].name, calls[i].args);
+    const w = widgetForTool(calls[i].name, calls[i].args, calls[i].result);
     if (w) return w;
   }
   return undefined;

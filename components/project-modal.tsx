@@ -82,6 +82,9 @@ export function ProjectModalProvider({
  * `relative`), above its picture. Links and buttons in the card sit above it with `relative z-10`, so they
  * still work.
  */
+/** Opens a project's popup by slug (null outside the popup's provider). */
+export const useProjectOpener = () => useContext(ProjectModalContext);
+
 export function ProjectOpener({ p, className }: { p: Project; className?: string }) {
   const open = useContext(ProjectModalContext);
   const down = useRef<{ x: number; y: number } | null>(null);

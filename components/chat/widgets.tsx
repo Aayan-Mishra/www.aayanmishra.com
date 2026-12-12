@@ -25,6 +25,7 @@ import { RichText, Term } from "../ui/term";
 import { skillTermId } from "@/lib/skill-info";
 import { LinkRow, ProjectImage, Tags } from "./card-parts";
 import { ProjectCompare, Timeline } from "./templates";
+import { DetectionCard } from "./detection-card";
 import { ProjectOpener } from "../project-modal";
 
 export { LinkRow, ProjectImage, Tags };
@@ -471,5 +472,7 @@ export function Widget({ spec }: { spec: WidgetSpec }) {
       return <Timeline include={spec.include} />;
     case "blog":
       return <BlogWidget posts={spec.posts} />;
+    case "detection":
+      return <DetectionCard spec={spec} />;
   }
 }

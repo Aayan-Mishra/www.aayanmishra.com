@@ -8,7 +8,17 @@ export type ChatRequest = {
   messages: ChatTurn[];
   /** always ask the AI, even for a suggested question (used by "regenerate") */
   live?: boolean;
+  /** a photo sent with the latest message, as a JPEG data URL, for Stallion to look at */
+  image?: string;
 };
+
+/** One thing Stallion found, with its box as fractions (0–1) of the photo's width and height. */
+export type Detection = { label: string; confidence: number; box: [x1: number, y1: number, x2: number, y2: number] };
+
+/** What a Stallion run sends back to the browser (the run_stallion step's result). */
+export type StallionResult =
+  | { model: string; detections: Detection[]; width: number; height: number; inferenceMs: number | null }
+  | { error: string };
 
 export type ChatEvent =
   | { type: "tool_start"; id: string; name: string; args: Record<string, unknown>; label: string; doneLabel: string }
@@ -25,4 +35,9 @@ export type ChatEvent =
 export const LIMITS = {
   messageChars: 1000,
   historyTurns: 20,
+  /** a photo's data URL; the browser shrinks photos to fit well inside this */
+  imageChars: 1_500_000,
 };
+
+/** The data URLs the server accepts as a photo. */
+export const IMAGE_DATA_URL = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;

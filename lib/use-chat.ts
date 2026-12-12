@@ -24,7 +24,8 @@ export type Step = {
 
 export type Phase = "thinking" | "tools" | "streaming" | "done";
 
-export type UserMessage = { id: string; role: "user"; text: string };
+/** image: a photo sent with the message (a JPEG data URL), for Stallion */
+export type UserMessage = { id: string; role: "user"; text: string; image?: string };
 
 export type AssistantMessage = {
   id: string;
@@ -81,11 +82,12 @@ const newAssistant = (): AssistantMessage => ({
   startedAt: Date.now(),
 });
 
-/** The conversation as the model sees it: plain user and assistant text. */
+/** The conversation as the model sees it: plain user and assistant text. A message that came with
+ *  a photo starts "[photo]" (only the latest photo itself is sent, for Stallion). */
 function toTurns(messages: Message[]): ChatTurn[] {
   const turns: ChatTurn[] = [];
   for (const m of messages) {
-    if (m.role === "user") turns.push({ role: "user", content: m.text });
+    if (m.role === "user") turns.push({ role: "user", content: m.image ? `[photo] ${m.text}`.trim() : m.text });
     else if (m.text && !m.error) turns.push({ role: "assistant", content: m.text });
   }
   return turns;
@@ -115,7 +117,7 @@ export function useChat() {
 
   // Streams one answer from /api/chat (see app/api/chat/route.ts).
   const run = useCallback(
-    async (sessionId: string, messageId: string, history: ChatTurn[], live = false) => {
+    async (sessionId: string, messageId: string, history: ChatTurn[], live = false, image?: string) => {
       const token: Token = { cancelled: false, sessionId, messageId, abort: new AbortController() };
       tokenRef.current = token;
       setBusy(true);
@@ -196,7 +198,7 @@ export function useChat() {
         if (t) patch((m) => ({ ...m, text: t }));
       };
 
-      const calls: { name: string; args: Record<string, unknown> }[] = [];
+      const calls: { id: string; name: string; args: Record<string, unknown>; result?: unknown }[] = [];
       let followUps: string[] = [];
       let saved = false;
 
@@ -204,7 +206,7 @@ export function useChat() {
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ conversationId: sessionId, messages: history, ...(live && { live }) }),
+          body: JSON.stringify({ conversationId: sessionId, messages: history, ...(live && { live }), ...(image && { image }) }),
           signal: token.abort.signal,
         });
 
@@ -227,12 +229,13 @@ export function useChat() {
             const e = JSON.parse(line) as ChatEvent;
             switch (e.type) {
               case "tool_start": {
-                calls.push({ name: e.name, args: e.args });
+                calls.push({ id: e.id, name: e.name, args: e.args });
                 const step: Step = { id: e.id || uid(), name: e.name, args: e.args, label: e.label, doneLabel: e.doneLabel, meta: "", result: null, status: "running" };
                 afterThinking(() => patch((m) => ({ ...m, phase: m.phase === "streaming" ? "streaming" : "tools", steps: [...m.steps, step] })));
                 break;
               }
               case "tool_end":
+                for (const c of calls) if (c.id === e.id) c.result = e.result;
                 afterThinking(() =>
                   patch((m) => ({
                     ...m,
@@ -280,7 +283,8 @@ export function useChat() {
       if (token.cancelled) return;
 
       // the card is decided by which tools ran, not by the text
-      const widget = widgetForCalls(calls);
+      let widget = widgetForCalls(calls);
+      if (widget?.type === "detection") widget = { ...widget, image };
       patch((m) => ({
         ...m,
         phase: "done",
@@ -334,22 +338,23 @@ export function useChat() {
   );
 
   const send = useCallback(
-    (raw: string, opts?: { newSession?: boolean }) => {
+    (raw: string, opts?: { newSession?: boolean; image?: string }) => {
       const text = raw.trim();
+      const image = opts?.image;
       // tokenRef (not `busy`) so callers can stop() and send() in the same tick
-      if (!text || tokenRef.current) return;
+      if ((!text && !image) || tokenRef.current) return;
 
       let sessionId = opts?.newSession ? null : activeId;
       const current = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
       if (current?.ended) return;
 
-      const user: UserMessage = { id: uid(), role: "user", text };
+      const user: UserMessage = { id: uid(), role: "user", text, ...(image && { image }) };
       const assistant = newAssistant();
       const history = toTurns([...(current?.messages ?? []), user]);
 
       if (!sessionId || !current) {
         sessionId = uid();
-        const title = text.length > 42 ? text.slice(0, 42).trimEnd() + "…" : text;
+        const title = !text ? "Photo for Stallion" : text.length > 42 ? text.slice(0, 42).trimEnd() + "…" : text;
         setSessions((ss) => [{ id: sessionId!, title, messages: [user, assistant], createdAt: Date.now() }, ...ss]);
         setActiveId(sessionId);
       } else {
@@ -359,8 +364,8 @@ export function useChat() {
           messages: [...s.messages.map((m) => (m.role === "assistant" ? { ...m, followUps: [] } : m)), user, assistant],
         }));
       }
-      if (isWakeUp(text)) wakeUp(sessionId, assistant.id);
-      else void run(sessionId, assistant.id, history);
+      if (isWakeUp(text) && !image) wakeUp(sessionId, assistant.id);
+      else void run(sessionId, assistant.id, history, false, image);
     },
     [activeId, sessions, run, wakeUp, patchSession],
   );
@@ -387,14 +392,17 @@ export function useChat() {
       if (tokenRef.current || !active || active.ended) return;
       const idx = active.messages.findIndex((m) => m.id === messageId);
       if (idx < 0 || active.messages[idx].role !== "assistant") return;
-      const history = toTurns(active.messages.slice(0, idx));
+      const before = active.messages.slice(0, idx);
+      const history = toTurns(before);
       if (history.at(-1)?.role !== "user") return;
+      const asked = before.at(-1);
+      const image = asked?.role === "user" ? asked.image : undefined;
       const fresh = newAssistant();
       const sid = active.id;
       patchSession(sid, (s) => ({ ...s, messages: s.messages.map((m) => (m.id === messageId ? fresh : m)) }));
       // a fresh answer from the AI, even if the one being replaced was saved
       if (isWakeUp(history.at(-1)!.content)) wakeUp(sid, fresh.id);
-      else void run(sid, fresh.id, history, true);
+      else void run(sid, fresh.id, history, true, image);
     },
     [active, run, wakeUp, patchSession],
   );

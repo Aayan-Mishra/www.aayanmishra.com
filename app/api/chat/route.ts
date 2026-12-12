@@ -5,11 +5,12 @@
 // -> repeat until it answers in plain text. Text, tool steps and the "ended" signal stream to
 // the browser as they happen (see lib/chat-protocol.ts).
 
-import { LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
+import { IMAGE_DATA_URL, LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
 import { RESPECT_WARNING, type EndReason } from "@/lib/safety";
 import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib/server/llm";
-import { allow, endedReason, markEnded } from "@/lib/server/guard";
+import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
+import { runStallion } from "@/lib/server/stallion";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
@@ -36,6 +37,8 @@ const ENDING_LINE = "I'm ending this conversation. You're welcome to start a new
 // the request as a whole, so a made-up history can't be used to run up token costs.
 const MAX_ASSISTANT_CHARS = 2000;
 const MAX_BODY_BYTES = 64_000;
+// a photo for Stallion can add this much on top
+const MAX_PHOTO_BODY_BYTES = MAX_BODY_BYTES + LIMITS.imageChars;
 
 /** Only this site's own pages may use the chat: a browser always says which page a request came
  *  from (Origin), so another website can't spend this site's AI allowance through its visitors. */
@@ -57,7 +60,8 @@ function sameOrigin(req: Request) {
 
 function parseBody(raw: unknown): ChatRequest | null {
   if (!raw || typeof raw !== "object") return null;
-  const { conversationId, messages, live } = raw as Record<string, unknown>;
+  const { conversationId, messages, live, image } = raw as Record<string, unknown>;
+  if (image !== undefined && (typeof image !== "string" || image.length > LIMITS.imageChars || !IMAGE_DATA_URL.test(image))) return null;
   if (typeof conversationId !== "string" || !conversationId || conversationId.length > 64) return null;
   if (!Array.isArray(messages) || messages.length === 0) return null;
   const turns: ChatTurn[] = [];
@@ -71,7 +75,7 @@ function parseBody(raw: unknown): ChatRequest | null {
     if (text) turns.push({ role, content: text });
   }
   if (turns.at(-1)?.role !== "user") return null;
-  return { conversationId, messages: turns, live: live === true };
+  return { conversationId, messages: turns, live: live === true, image: image as string | undefined };
 }
 
 const NDJSON_HEADERS = {
@@ -107,13 +111,15 @@ const errorJson = (status: number, error: string, extra?: Record<string, unknown
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return errorJson(403, "That message couldn't be sent.");
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return errorJson(413, "That message is too long.");
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_PHOTO_BODY_BYTES) return errorJson(413, "That message is too long.");
 
   let body: ChatRequest | null = null;
   try {
     const raw = await req.text();
     // checked again here: the length header is optional and can't be trusted on its own
-    if (raw.length <= MAX_BODY_BYTES) body = parseBody(JSON.parse(raw));
+    if (raw.length <= MAX_PHOTO_BODY_BYTES) body = parseBody(JSON.parse(raw));
+    // only a photo may make the request bigger than a plain message
+    if (body && !body.image && raw.length > MAX_BODY_BYTES) body = null;
   } catch {}
   if (!body) return errorJson(400, "That message couldn't be sent.");
 
@@ -122,18 +128,19 @@ export async function POST(req: Request) {
 
   // A suggested question opening a chat: answer from lib/server/saved-answers.ts. It's instant,
   // needs no AI, and so doesn't count towards the visitor's rate limit either.
-  const saved = !body.live && body.messages.length === 1 ? savedAnswer(body.messages[0].content) : null;
+  const saved = !body.live && !body.image && body.messages.length === 1 ? savedAnswer(body.messages[0].content) : null;
   if (saved) return new Response(replaySaved(saved), { headers: NDJSON_HEADERS });
 
   const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
   if (!allow(visitor)) return errorJson(429, "You're sending messages quickly. Give it a minute and try again.");
+  if (body.image && !allowPhoto(visitor)) return errorJson(429, "You've sent a lot of photos. Give it a few minutes and try again.");
 
   if (!hasProvider()) {
     console.error("[chat] no AI provider key is set (GROQ_API_KEY or CLOUDFLARE_API_TOKEN)");
     return errorJson(503, `${profile.agent} isn't set up yet. Please try again later.`);
   }
 
-  const { conversationId, messages } = body;
+  const { conversationId, messages, image } = body;
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -154,6 +161,20 @@ export async function POST(req: Request) {
         const seenCalls = new Set<string>(); // name + args of every tool run for this answer
         let toolsOff = false; // set when the model only repeats calls it already made
         let nudged = false; // asked once more because it described a card it never made
+
+        // A photo came with the message: run Stallion on it first, as a step of this answer, so the
+        // model writes its reply from what Stallion found. The photo itself never goes to the model.
+        if (image) {
+          const id = "call_stallion";
+          const name = "run_stallion";
+          send({ type: "tool_start", id, name, args: {}, label: "Running Stallion", doneLabel: "Ran Stallion" });
+          const started = Date.now();
+          const { result, forModel, meta } = await runStallion(image, req.signal);
+          send({ type: "tool_end", id, meta, result, ms: Date.now() - started });
+          convo.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name, arguments: "{}" } }] });
+          convo.push({ role: "tool", tool_call_id: id, content: JSON.stringify(forModel) });
+          used.push(name);
+        }
 
         const emit = (delta: string, first: boolean) => {
           // separate text written before and after a tool round (once, not doubled up)

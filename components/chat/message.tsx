@@ -18,11 +18,20 @@ export function UserBubble({ m }: { m: UserMessage }) {
       animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
       transition={{ duration: 0.4, ease }}
       style={{ transformOrigin: "100% 100%" }}
-      className="flex justify-end"
+      className="flex flex-col items-end gap-1.5"
     >
-      <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-muted px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-foreground">
-        {m.text}
-      </div>
+      {m.image && (
+        <img
+          src={m.image}
+          alt="Photo sent for Stallion"
+          className={cn("max-h-52 max-w-[60%] rounded-[20px] object-cover ring-1 ring-border", !m.text && "rounded-br-md")}
+        />
+      )}
+      {m.text && (
+        <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-muted px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-foreground">
+          {m.text}
+        </div>
+      )}
     </motion.div>
   );
 }

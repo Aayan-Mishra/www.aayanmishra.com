@@ -15,7 +15,13 @@ const LIMITS = [
   { windowMs: 60_000, max: 15 },
   { windowMs: 60 * 60_000, max: 60 },
 ];
-const LONGEST = Math.max(...LIMITS.map((l) => l.windowMs));
+
+// Photos for Stallion, on top of the limits above, so one visitor can't use up its endpoint.
+const PHOTO_LIMITS = [
+  { windowMs: 60_000, max: 4 },
+  { windowMs: 60 * 60_000, max: 20 },
+];
+const photoHits = new Map<string, number[]>();
 
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
@@ -25,14 +31,20 @@ export function endedReason(conversationId: string) {
   return ended.get(conversationId)?.reason;
 }
 
-/** True if this visitor may send another message now. */
-export function allow(visitor: string) {
+function check(map: Map<string, number[]>, limits: typeof LIMITS, visitor: string) {
   const now = Date.now();
-  const recent = (hits.get(visitor) ?? []).filter((t) => now - t < LONGEST);
-  hits.set(visitor, recent);
-  if (LIMITS.some(({ windowMs, max }) => recent.filter((t) => now - t < windowMs).length >= max)) return false;
+  const longest = Math.max(...limits.map((l) => l.windowMs));
+  const recent = (map.get(visitor) ?? []).filter((t) => now - t < longest);
+  map.set(visitor, recent);
+  if (limits.some(({ windowMs, max }) => recent.filter((t) => now - t < windowMs).length >= max)) return false;
   recent.push(now);
   // keep the map from growing forever
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < LONGEST)) hits.delete(k);
+  if (map.size > 5000) for (const [k, v] of map) if (!v.some((t) => now - t < longest)) map.delete(k);
   return true;
 }
+
+/** True if this visitor may send another message now. */
+export const allow = (visitor: string) => check(hits, LIMITS, visitor);
+
+/** True if this visitor may send another photo for Stallion now. */
+export const allowPhoto = (visitor: string) => check(photoHits, PHOTO_LIMITS, visitor);

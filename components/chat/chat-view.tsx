@@ -3,6 +3,7 @@
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUpRight, Briefcase, Cpu, FolderGit2, Hammer, Plus, ShieldX } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ImageInputError, prepareImage } from "@/lib/image-input";
 import { starterPrompts } from "@/lib/starters";
 import { profile } from "@/lib/portfolio";
 import { endReasonCopy, type EndReason } from "@/lib/safety";
@@ -16,13 +17,41 @@ const starterIcons = { hammer: Hammer, folder: FolderGit2, briefcase: Briefcase,
 
 export function ChatView({ chat }: { chat: ChatStore }) {
   const [input, setInput] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const session = chat.active;
   const empty = !session || session.messages.length === 0;
 
+  // a photo problem clears itself after a few seconds
+  useEffect(() => {
+    if (!photoError) return;
+    const t = setTimeout(() => setPhotoError(null), 5000);
+    return () => clearTimeout(t);
+  }, [photoError]);
+
+  const addPhoto = async (file: Blob) => {
+    try {
+      const { dataUrl } = await prepareImage(file);
+      setPhoto(dataUrl);
+      setPhotoError(null);
+    } catch (err) {
+      setPhoto(null);
+      setPhotoError(err instanceof ImageInputError ? err.message : "That photo couldn't be opened. Try a JPEG or PNG.");
+    }
+  };
+  const addSample = async (src: string) => {
+    try {
+      await addPhoto(await fetch(src).then((r) => r.blob()));
+    } catch {
+      setPhotoError("The sample photo couldn't be loaded. Try again.");
+    }
+  };
+
   const submit = (text = input) => {
-    if (!text.trim() || chat.busy || session?.ended) return;
-    chat.send(text);
+    if ((!text.trim() && !photo) || chat.busy || session?.ended) return;
+    chat.send(text, photo ? { image: photo } : undefined);
     setInput("");
+    setPhoto(null);
   };
 
   const composer = (
@@ -32,6 +61,11 @@ export function ChatView({ chat }: { chat: ChatStore }) {
       onSubmit={() => submit()}
       onStop={chat.stop}
       busy={chat.busy}
+      photo={photo}
+      photoError={photoError}
+      onPhoto={addPhoto}
+      onSample={addSample}
+      onClearPhoto={() => setPhoto(null)}
       autoFocus
     />
   );

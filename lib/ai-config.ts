@@ -12,3 +12,15 @@ export const MODELS = {
   groq: "qwen/qwen3.8-27b",
   cloudflare: "@cf/zai-org/glm-4.7-flash",
 } as const;
+
+// Stallion, Aayan's fighter-jet detector, for photos visitors send in the chat (lib/server/stallion.ts).
+// It's an Ultralytics Platform dedicated endpoint in Sydney. The key comes from STALLION_API_KEY;
+// without it, photos get a "not connected yet" reply.
+export const STALLION = {
+  url: "https://predict-6b1dbdeb665ae94dac544f9e-dproatj77a-ts.a.run.app",
+  model: "Stallion v1.1.0",
+  /** detections below this confidence are dropped */
+  conf: 0.25,
+  /** a sleeping endpoint can take a while to wake */
+  timeoutMs: 40_000,
+} as const;
