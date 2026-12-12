@@ -4,7 +4,7 @@
 // it's for and what it solves, and the stack behind it down the side.
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Play, RotateCcw, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Link2, Play, RotateCcw, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -31,10 +31,33 @@ import { ease } from "./ui/primitives";
 type Opener = (slug: string) => void;
 const ProjectModalContext = createContext<Opener | null>(null);
 
-/** Hosts the popup for everything inside it. `onAsk` sends a question to Bloom. */
-export function ProjectModalProvider({ onAsk, children }: { onAsk?: (prompt: string) => void; children: ReactNode }) {
-  const [slug, setSlug] = useState<string | null>(null);
+/**
+ * Hosts the popup for everything inside it. `onAsk` sends a question to Bloom; `initialSlug` opens a
+ * project's popup straight away (its own page, /projects/[slug]).
+ */
+export function ProjectModalProvider({
+  onAsk,
+  initialSlug,
+  children,
+}: {
+  onAsk?: (prompt: string) => void;
+  initialSlug?: string;
+  children: ReactNode;
+}) {
+  const [slug, setSlug] = useState<string | null>(initialSlug ?? null);
   const close = useCallback(() => setSlug(null), []);
+
+  // The address bar (and the tab's title) follow the popup, so it can be copied and shared:
+  // /projects/athena while Athena's popup is open, back to / once it closes. It replaces the address
+  // rather than adding to the history, so Back still leaves the page as it did before.
+  useEffect(() => {
+    const here = window.location.pathname;
+    const want = slug ? `/projects/${slug}` : here.startsWith("/projects/") ? "/" : here;
+    if (want === here) return;
+    window.history.replaceState(null, "", want + window.location.search);
+    const open = slug ? projects.find((p) => p.slug === slug) : undefined;
+    document.title = open ? `${open.name} — ${profile.name}` : `${profile.name} — ${profile.role}`;
+  }, [slug]);
   const project = slug ? projects.find((p) => p.slug === slug) : undefined;
   return (
     <ProjectModalContext.Provider value={setSlug}>
@@ -340,6 +363,31 @@ function StreamedSummary({ text, reduce }: { text: string; reduce: boolean }) {
   );
 }
 
+/** Copies the project's own address (/projects/[slug]), which opens straight to this popup. */
+function CopyLink({ slug }: { slug: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigator.clipboard
+          ?.writeText(`${window.location.origin}/projects/${slug}`)
+          .then(() => setCopied(true))
+          .catch(() => {})
+      }
+      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+    >
+      {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
+      <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
+    </button>
+  );
+}
+
 /* ---------- the popup ---------- */
 
 const noop = () => () => {};
@@ -459,31 +507,30 @@ function Panel({
               </div>
               <p className="mt-1.5 text-[15px] leading-6 text-muted-foreground">{p.summary}</p>
 
-              {(p.links.length > 0 || onAsk) && (
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {p.links.map((l) => (
-                    <a
-                      key={l.href}
-                      href={l.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group/link inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium transition-colors hover:border-border-strong hover:bg-muted"
-                    >
-                      {l.label}
-                      <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover/link:translate-x-px group-hover/link:-translate-y-px" />
-                    </a>
-                  ))}
-                  {onAsk && (
-                    <button
-                      type="button"
-                      onClick={() => onAsk(`Tell me about ${p.name}`)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
-                    >
-                      <Mark className="size-3.5" /> Ask {profile.agent}
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {p.links.map((l) => (
+                  <a
+                    key={l.href}
+                    href={l.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group/link inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium transition-colors hover:border-border-strong hover:bg-muted"
+                  >
+                    {l.label}
+                    <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover/link:translate-x-px group-hover/link:-translate-y-px" />
+                  </a>
+                ))}
+                {onAsk && (
+                  <button
+                    type="button"
+                    onClick={() => onAsk(`Tell me about ${p.name}`)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+                  >
+                    <Mark className="size-3.5" /> Ask {profile.agent}
+                  </button>
+                )}
+                <CopyLink slug={p.slug} />
+              </div>
 
               <section className="mt-7 rounded-2xl border border-border bg-muted/40 p-4 sm:p-5" aria-label={`${profile.agent}'s summary`}>
                 <StreamedSummary text={d.bloom} reduce={reduce} />

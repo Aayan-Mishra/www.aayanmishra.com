@@ -12,7 +12,8 @@ import { ClassicView } from "./classic/classic-view";
 import { SidebarPanel, SidebarRail, type Mode, ModeSwitch } from "./sidebar";
 import { ThemeToggle, ease } from "./ui/primitives";
 
-export function AppShell() {
+/** `initialProject` opens that project's popup on arrival (from /projects/[slug]). */
+export function AppShell({ initialProject }: { initialProject?: string } = {}) {
   const chat = useChat();
   const [mode, setMode] = useState<Mode>("default");
   const [collapsed, setCollapsed] = useState(false);
@@ -65,7 +66,7 @@ export function AppShell() {
   };
 
   return (
-    <ProjectModalProvider onAsk={askAboutProject}>
+    <ProjectModalProvider onAsk={askAboutProject} initialSlug={initialProject}>
     <div className="flex h-dvh overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <motion.aside
