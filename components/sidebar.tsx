@@ -27,7 +27,7 @@ const spring = { type: "spring", bounce: 0.18, duration: 0.5 } as const;
 
 export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
   const options = [
-    { id: "default" as const, label: "Default", icon: Mark },
+    { id: "default" as const, label: "Bloom", icon: Mark },
     { id: "regular" as const, label: "Regular", icon: LayoutGrid },
   ];
   return (
@@ -279,8 +279,8 @@ export function SidebarRail({
         <button
           key={m}
           onClick={() => onModeChange(m)}
-          aria-label={m === "default" ? "Default mode (chat)" : "Regular mode (page)"}
-          title={m === "default" ? "Default" : "Regular"}
+          aria-label={m === "default" ? "Bloom (chat)" : "Regular (page)"}
+          title={m === "default" ? "Bloom" : "Regular"}
           className={cn(btn, mode === m && "text-foreground")}
         >
           {mode === m && <motion.span layoutId="rail-pill" transition={spring} className="absolute inset-0 rounded-lg bg-muted" />}
