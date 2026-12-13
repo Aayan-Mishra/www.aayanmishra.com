@@ -16,7 +16,9 @@ import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
 
-export const maxDuration = 150; // room for a short wait when Groq rate-limits, and for OdysseyXL to make an image
+// The most Vercel's Hobby plan allows: room for a short wait when Groq rate-limits, or for OdysseyXL
+// to make an image (lib/ai-config.ts keeps that inside this).
+export const maxDuration = 60;
 
 const MAX_ROUNDS = 4;
 /** the model announcing it's ending the chat, e.g. "I'm ending this conversation" */
