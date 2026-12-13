@@ -1,20 +1,37 @@
 "use client";
 
 import { animate, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Step } from "@/lib/use-chat";
+import { ImageViewer } from "../ui/image-viewer";
 import { ease } from "../ui/primitives";
 import { paintNoise } from "../ui/term-art";
 import { useProjectOpener } from "../project-modal";
 
-const RATIOS: Record<string, number> = { square: 1, portrait: 832 / 1216, landscape: 1216 / 832 };
+const RATIOS: Record<string, number> = {
+  square: 1,
+  portrait: 832 / 1216,
+  landscape: 1216 / 832,
+};
 
-type Made = { image: string; model: string; prompt: string; seed: number; width: number; height: number; seconds: number };
+type Made = {
+  image: string;
+  model: string;
+  prompt: string;
+  seed: number;
+  width: number;
+  height: number;
+  seconds: number;
+};
 
 function made(result: unknown): Made | null {
   const r = result as Partial<Made> | null;
-  return r && typeof r.image === "string" && /^data:image\/(webp|png|jpeg);base64,/.test(r.image) ? (r as Made) : null;
+  return r &&
+    typeof r.image === "string" &&
+    /^data:image\/(webp|png|jpeg);base64,/.test(r.image)
+    ? (r as Made)
+    : null;
 }
 
 /**
@@ -27,10 +44,14 @@ export function ImageCard({ step }: { step: Step }) {
   const openProject = useProjectOpener();
   const noise = useRef<HTMLCanvasElement>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [viewing, setViewing] = useState(false);
   const result = made(step.result);
   const running = step.status === "running";
   const args = step.args as { aspect?: string; model?: string };
-  const ratio = result?.width && result.height ? result.width / result.height : (RATIOS[args.aspect ?? ""] ?? 1);
+  const ratio =
+    result?.width && result.height
+      ? result.width / result.height
+      : (RATIOS[args.aspect ?? ""] ?? 1);
 
   // new noise 12 times a second while it works, and a running count of seconds
   useEffect(() => {
@@ -48,7 +69,11 @@ export function ImageCard({ step }: { step: Step }) {
   // the noise clears as the picture arrives
   useEffect(() => {
     if (!result || !noise.current) return;
-    const run = animate(noise.current, { opacity: 0 }, { duration: still ? 0 : 1.2, ease: "easeOut" });
+    const run = animate(
+      noise.current,
+      { opacity: 0 },
+      { duration: still ? 0 : 1.2, ease: "easeOut" },
+    );
     return () => run.stop();
   }, [result, still]);
 
@@ -62,19 +87,47 @@ export function ImageCard({ step }: { step: Step }) {
       className="w-full overflow-hidden rounded-2xl border border-border bg-surface"
       style={{ maxWidth: ratio < 1 ? 320 : ratio > 1 ? 480 : 400 }}
     >
-      <div className="relative overflow-hidden bg-[#2a2420]" style={{ aspectRatio: ratio }}>
+      <div
+        onClick={result ? () => setViewing(true) : undefined}
+        className={`group/img relative overflow-hidden bg-[#2a2420] ${result ? "cursor-zoom-in" : ""}`}
+        style={{ aspectRatio: ratio }}
+      >
         {result && (
           // eslint-disable-next-line @next/next/no-img-element
           <motion.img
             src={result.image}
             alt={result.prompt}
-            initial={still ? false : { filter: "blur(14px) saturate(0.4)", scale: 1.06 }}
+            initial={
+              still
+                ? false
+                : { filter: "blur(14px) saturate(0.4)", scale: 1.06 }
+            }
             animate={{ filter: "blur(0px) saturate(1)", scale: 1 }}
             transition={{ duration: 1.5, ease }}
             className="absolute inset-0 size-full object-cover"
           />
         )}
-        <canvas ref={noise} width={36} height={36} aria-hidden className="absolute inset-0 size-full" />
+        <canvas
+          ref={noise}
+          width={36}
+          height={36}
+          aria-hidden
+          className="absolute inset-0 size-full"
+        />
+        {result && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewing(true);
+            }}
+            aria-label="View full size"
+            title="View full size"
+            className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur transition group-hover/img:opacity-100 hover:bg-black/65 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          >
+            <Maximize2 className="size-3.5" />
+          </button>
+        )}
         {running && (
           <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 tabular-nums backdrop-blur-sm">
             {step.label.replace(/^Making an image with /, "")} · {elapsed}s
@@ -88,7 +141,10 @@ export function ImageCard({ step }: { step: Step }) {
           transition={{ duration: 0.4, delay: still ? 0 : 0.6 }}
           className="space-y-1.5 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground"
         >
-          <p className="line-clamp-2 leading-5 text-foreground/80" title={result.prompt}>
+          <p
+            className="line-clamp-2 leading-5 text-foreground/80"
+            title={result.prompt}
+          >
             {result.prompt}
           </p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -102,7 +158,9 @@ export function ImageCard({ step }: { step: Step }) {
             {result.seconds > 0 && (
               <>
                 <span className="text-subtle">·</span>
-                <span className="tabular-nums">{result.seconds.toFixed(1)}s</span>
+                <span className="tabular-nums">
+                  {result.seconds.toFixed(1)}s
+                </span>
               </>
             )}
             <span className="ml-auto flex items-center gap-3">
@@ -127,6 +185,26 @@ export function ImageCard({ step }: { step: Step }) {
             </span>
           </div>
         </motion.figcaption>
+      )}
+      {result && (
+        <ImageViewer
+          open={viewing}
+          onClose={() => setViewing(false)}
+          src={result.image}
+          alt={result.prompt}
+          download={{
+            href: result.image,
+            filename: `odysseyxl-${result.seed || "image"}.webp`,
+          }}
+          caption={
+            <>
+              <span className="text-white/90">{result.prompt}</span>
+              <br />
+              {result.model}
+              {result.seed > 0 && ` · seed ${result.seed}`}
+            </>
+          }
+        />
       )}
     </motion.figure>
   );
