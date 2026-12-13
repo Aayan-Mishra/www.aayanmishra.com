@@ -1,8 +1,8 @@
 // Makes images with OdysseyXL, Aayan's SDXL fine-tune, through its Hugging Face ZeroGPU Space
-// (spaces/odysseyxl/app.py). Gradio's HTTP API takes two steps: start the job, then read its
-// result as server-sent events. The image comes back as a data URL and goes only to the browser.
+// (spaces/odysseyxl/app.py). The image comes back as a data URL and goes only to the browser.
 
 import { ODYSSEY } from "../ai-config";
+import { callSpace, type GradioFailure } from "./gradio";
 
 export type Aspect = "square" | "portrait" | "landscape";
 export type ImageArgs = { prompt: string; aspect: Aspect; model?: string };
@@ -12,7 +12,7 @@ export type GeneratedImage =
   | { image: string; model: string; prompt: string; seed: number; width: number; height: number; seconds: number }
   | { error: string };
 
-type Failure = "not_connected" | "unsafe" | "bad_request" | "quota" | "busy" | "timeout" | "failed" | "limited";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited";
 
 export const odysseyReady = () => !!process.env.ODYSSEY_SPACE_URL;
 
@@ -32,90 +32,33 @@ export const modelLabel = (model?: string) => {
   return v ? `OdysseyXL ${v.includes(".") ? v : `${v}.0`}` : "OdysseyXL";
 };
 
-/** Reads server-sent events until the job completes or fails. */
-async function readEvents(res: Response): Promise<{ event: string; data: string }> {
-  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) buf += value;
-    let cut: number;
-    while ((cut = buf.indexOf("\n\n")) >= 0) {
-      const block = buf.slice(0, cut);
-      buf = buf.slice(cut + 2);
-      const event = block.match(/^event: ?(.*)$/m)?.[1]?.trim() ?? "";
-      const data = [...block.matchAll(/^data: ?(.*)$/gm)].map((m) => m[1]).join("\n");
-      if (event === "complete" || event === "error") {
-        void reader.cancel().catch(() => {});
-        return { event, data };
-      }
-    }
-    if (done) return { event: "error", data: "" };
-  }
-}
-
 async function generate(a: ImageArgs, signal: AbortSignal): Promise<Exclude<GeneratedImage, { error: string }> | { error: Failure; message?: string }> {
-  const base = process.env.ODYSSEY_SPACE_URL?.replace(/\/+$/, "");
-  if (!base) return { error: "not_connected" };
+  if (!process.env.ODYSSEY_SPACE_URL) return { error: "not_connected" };
   if (!a.prompt) return { error: "bad_request", message: "There was no prompt to draw." };
-  const token = process.env.HF_TOKEN;
-  const headers: Record<string, string> = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
-  const timeout = AbortSignal.timeout(ODYSSEY.timeoutMs);
-  const sig = AbortSignal.any([signal, timeout]);
+  const called = await callSpace(process.env.ODYSSEY_SPACE_URL, "generate", [a.prompt, a.model ?? "", "", a.aspect, 0, 0, -1], {
+    signal,
+    timeoutMs: ODYSSEY.timeoutMs,
+    tag: "odyssey",
+  });
+  if ("error" in called) return called;
 
-  try {
-    const start = await fetch(`${base}/gradio_api/call/generate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ data: [a.prompt, a.model ?? "", "", a.aspect, 0, 0, -1] }),
-      signal: sig,
-    });
-    if (!start.ok) {
-      console.error(`[odyssey] start: HTTP ${start.status}`);
-      if (start.status === 401 || start.status === 403 || start.status === 404) return { error: "not_connected" };
-      if (start.status === 429) return { error: "busy" };
-      return { error: "failed" };
-    }
-    const { event_id } = (await start.json()) as { event_id?: string };
-    if (!event_id) return { error: "failed" };
-
-    const res = await fetch(`${base}/gradio_api/call/generate/${encodeURIComponent(event_id)}`, { headers, signal: sig });
-    if (!res.ok || !res.body) return { error: "failed" };
-    const { event, data } = await readEvents(res);
-
-    if (event === "error") {
-      let message = "";
-      try {
-        message = String(JSON.parse(data) ?? "");
-      } catch {
-        message = data;
-      }
-      console.error(`[odyssey] job failed: ${message.slice(0, 200)}`);
-      if (/quota|exceeded|ZeroGPU/i.test(message)) return { error: "quota" };
-      if (/queue.*full|too many/i.test(message)) return { error: "busy" };
-      return { error: "failed" };
-    }
-
-    const out = (JSON.parse(data) as unknown[])[0] as Record<string, unknown> | undefined;
-    if (!out || typeof out !== "object") return { error: "failed" };
-    if (typeof out.error === "string") {
-      return { error: out.error.startsWith("unsafe") ? "unsafe" : "bad_request", message: typeof out.message === "string" ? out.message : undefined };
-    }
-    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-    const model = (out.model ?? {}) as Record<string, unknown>;
-    if (typeof out.image !== "string" || !/^data:image\/(webp|png|jpeg);base64,/.test(out.image)) return { error: "failed" };
-    return {
-      image: out.image,
-      model: typeof model.name === "string" ? model.name : "OdysseyXL",
-      prompt: typeof out.prompt === "string" ? out.prompt : a.prompt,
-      seed: num(out.seed),
-      width: num(out.width),
-      height: num(out.height),
-      seconds: num(out.seconds),
-    };
-  } catch {
-    return { error: timeout.aborted ? "timeout" : "failed" };
+  const out = called.output as Record<string, unknown> | undefined;
+  if (!out || typeof out !== "object") return { error: "failed" };
+  if (typeof out.error === "string") {
+    return { error: out.error.startsWith("unsafe") ? "unsafe" : "bad_request", message: typeof out.message === "string" ? out.message : undefined };
   }
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const model = (out.model ?? {}) as Record<string, unknown>;
+  if (typeof out.image !== "string" || !/^data:image\/(webp|png|jpeg);base64,/.test(out.image)) return { error: "failed" };
+  return {
+    image: out.image,
+    model: typeof model.name === "string" ? model.name : "OdysseyXL",
+    prompt: typeof out.prompt === "string" ? out.prompt : a.prompt,
+    seed: num(out.seed),
+    width: num(out.width),
+    height: num(out.height),
+    seconds: num(out.seconds),
+  };
 }
 
 const FAILURES: Record<Failure, string> = {

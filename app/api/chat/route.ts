@@ -8,9 +8,10 @@
 import { IMAGE_DATA_URL, LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
 import { RESPECT_WARNING, type EndReason } from "@/lib/safety";
 import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib/server/llm";
-import { allow, allowImage, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
+import { allow, allowFold, allowImage, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
+import { foldArgs, foldProtein, proteinLabel } from "@/lib/server/fractal";
 import { generateImage, imageArgs, modelLabel } from "@/lib/server/odyssey";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
@@ -298,6 +299,19 @@ export async function POST(req: Request) {
               const label = modelLabel(a.model);
               send({ type: "tool_start", id: call.id, name, args: a, label: `Making an image with ${label}`, doneLabel: `Made an image with ${label}` });
               const { result, forModel, meta } = await generateImage(a, req.signal, allowImage(visitor));
+              send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
+              convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
+              used.push(name);
+              continue;
+            }
+            // Folding takes a few seconds as well. Only a sequence from the visitor's own latest
+            // message (or one of FRACTAL's examples) is folded.
+            if (name === "fold_protein") {
+              const a = foldArgs(args, messages.at(-1)?.content ?? "");
+              const label = proteinLabel(a);
+              const shown = { ...("sequence" in a && { sequence: a.sequence }), ...(a.name && { name: a.name }) };
+              send({ type: "tool_start", id: call.id, name, args: shown, label: `Folding ${label} with FRACTAL`, doneLabel: `Folded ${label} with FRACTAL` });
+              const { result, forModel, meta } = await foldProtein(a, req.signal, () => allowFold(visitor));
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
               convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
               used.push(name);

@@ -33,3 +33,11 @@ export const ODYSSEY = {
    *  route's 60 seconds (Vercel Hobby's limit), with time left for Bloom's reply */
   timeoutMs: 42_000,
 } as const;
+
+// FRACTAL, Aayan's protein structure predictor, for "fold ubiquitin" or a pasted sequence
+// (lib/server/fractal.ts). It runs in a Hugging Face ZeroGPU Space (spaces/fractal); FRACTAL_SPACE_URL
+// turns it on, and HF_TOKEN (shared with OdysseyXL) makes its GPU time count against that account.
+export const FRACTAL = {
+  /** a fold takes a few seconds, plus any wait for a GPU; kept inside the chat route's 60 seconds */
+  timeoutMs: 40_000,
+} as const;

@@ -9,6 +9,7 @@ import { MarkAvatar, type MarkState } from "../ui/mark";
 import { ease } from "../ui/primitives";
 import { Markdown } from "./markdown";
 import { ImageCard } from "./image-card";
+import { ProteinCard } from "./protein-card";
 import { ToolSteps } from "./tool-steps";
 import { Widget } from "./widgets";
 
@@ -158,6 +159,8 @@ export function AssistantTurn({
   const powering = m.egg && m.phase === "thinking";
   // drawing an image: Bloom holds its pen
   const drawing = m.steps.some((s) => s.name === "generate_image" && s.status === "running");
+  // folding a protein: glasses on, reading the sequence
+  const folding = m.steps.some((s) => s.name === "fold_protein" && s.status === "running");
   const markState: MarkState = powering
     ? "powering"
     : m.phase === "thinking"
@@ -165,7 +168,9 @@ export function AssistantTurn({
       : m.phase === "tools"
         ? drawing
           ? "writing"
-          : "searching"
+          : folding
+            ? "thinking"
+            : "searching"
         : m.phase === "streaming"
           ? "writing"
           : m.stopped || m.error
@@ -193,6 +198,12 @@ export function AssistantTurn({
           .filter((s) => s.name === "generate_image")
           .map((s) => (
             <ImageCard key={s.id} step={s} />
+          ))}
+
+        {m.steps
+          .filter((s) => s.name === "fold_protein")
+          .map((s) => (
+            <ProteinCard key={s.id} step={s} />
           ))}
 
         {m.text && <Markdown text={m.text} streaming={m.phase === "streaming"} />}

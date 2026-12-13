@@ -30,6 +30,13 @@ const IMAGE_LIMITS = [
 ];
 const imageHits = new Map<string, number[]>();
 
+// Proteins folded with FRACTAL: a second of GPU time each, then a few seconds of CPU.
+const FOLD_LIMITS = [
+  { windowMs: 60_000, max: 3 },
+  { windowMs: 60 * 60_000, max: 15 },
+];
+const foldHits = new Map<string, number[]>();
+
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
 }
@@ -58,3 +65,6 @@ export const allowPhoto = (visitor: string) => check(photoHits, PHOTO_LIMITS, vi
 
 /** True if this visitor may have another image made now. */
 export const allowImage = (visitor: string) => check(imageHits, IMAGE_LIMITS, visitor);
+
+/** True if this visitor may fold another protein now. */
+export const allowFold = (visitor: string) => check(foldHits, FOLD_LIMITS, visitor);

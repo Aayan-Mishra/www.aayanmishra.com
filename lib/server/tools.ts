@@ -9,6 +9,7 @@ import { searchBlog } from "./blog-search";
 import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
+import { fractalReady, PROTEINS } from "./fractal";
 import { odysseyReady } from "./odyssey";
 
 type Json = Record<string, unknown>;
@@ -247,14 +248,39 @@ const GENERATE_IMAGE = {
   },
 };
 
+/** fold_protein runs asynchronously too, so app/api/chat/route.ts handles it. */
+const FOLD_PROTEIN = {
+  description:
+    "Predict a protein's 3D backbone with FRACTAL, Aayan's own protein structure predictor, when the visitor asks to fold a protein, see a structure or try FRACTAL. Takes a few seconds.",
+  parameters: {
+    type: "object",
+    properties: {
+      example: {
+        type: "string",
+        enum: PROTEINS.map((p) => p.id),
+        description: "One of FRACTAL's example proteins. Use this unless the visitor pasted a sequence.",
+      },
+      sequence: {
+        type: "string",
+        description: "Only a sequence the visitor pasted in their message, copied exactly. Never write one from memory.",
+      },
+      name: { type: "string", description: "What the visitor called a pasted protein, if they named it." },
+    },
+    additionalProperties: false,
+  },
+};
+
 const schemas = Object.entries(TOOLS).map(([name, t]) => ({
   type: "function" as const,
   function: { name, description: t.description, parameters: t.parameters },
 }));
 
 /** Tool list in the OpenAI-compatible format Groq expects (checked per request, as it depends on settings). */
-export const toolSchemas = () =>
-  odysseyReady() ? [...schemas, { type: "function" as const, function: { name: "generate_image", ...GENERATE_IMAGE } }] : schemas;
+export const toolSchemas = () => [
+  ...schemas,
+  ...(odysseyReady() ? [{ type: "function" as const, function: { name: "generate_image", ...GENERATE_IMAGE } }] : []),
+  ...(fractalReady() ? [{ type: "function" as const, function: { name: "fold_protein", ...FOLD_PROTEIN } }] : []),
+];
 
 
 export function runTool(name: string, args: Json) {
@@ -282,6 +308,7 @@ const FOLLOW_UPS: Record<string, string[]> = {
   search_blog: ["What else has he written?", "What projects has he built?", "How can I contact him?"],
   run_stallion: ["How was Stallion trained?", "What is Senna?", "What other projects has he built?"],
   generate_image: ["How was OdysseyXL trained?", "Compare OdysseyXL with FLUX", "What other projects has he built?"],
+  fold_protein: ["How was FRACTAL trained?", "How does FRACTAL compare with AlphaFold?", "What other projects has he built?"],
 };
 
 export function followUpsFor(toolNames: string[]) {
