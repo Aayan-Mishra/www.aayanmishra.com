@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { MarkAvatar, type MarkState } from "../ui/mark";
 import { ease } from "../ui/primitives";
 import { Markdown } from "./markdown";
+import { ImageCard } from "./image-card";
 import { ToolSteps } from "./tool-steps";
 import { Widget } from "./widgets";
 
@@ -155,12 +156,16 @@ export function AssistantTurn({
   onFollowUp: (q: string) => void;
 }) {
   const powering = m.egg && m.phase === "thinking";
+  // drawing an image: Bloom holds its pen
+  const drawing = m.steps.some((s) => s.name === "generate_image" && s.status === "running");
   const markState: MarkState = powering
     ? "powering"
     : m.phase === "thinking"
       ? "thinking"
       : m.phase === "tools"
-        ? "searching"
+        ? drawing
+          ? "writing"
+          : "searching"
         : m.phase === "streaming"
           ? "writing"
           : m.stopped || m.error
@@ -183,6 +188,12 @@ export function AssistantTurn({
       />
       <div className="min-w-0 flex-1 space-y-3">
         <ToolSteps steps={m.steps} phase={m.phase} status={m.status} mono={m.egg} />
+
+        {m.steps
+          .filter((s) => s.name === "generate_image")
+          .map((s) => (
+            <ImageCard key={s.id} step={s} />
+          ))}
 
         {m.text && <Markdown text={m.text} streaming={m.phase === "streaming"} />}
 

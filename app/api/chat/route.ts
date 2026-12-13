@@ -8,14 +8,15 @@
 import { IMAGE_DATA_URL, LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
 import { RESPECT_WARNING, type EndReason } from "@/lib/safety";
 import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib/server/llm";
-import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
+import { allow, allowImage, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
+import { generateImage, imageArgs, modelLabel } from "@/lib/server/odyssey";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
 
-export const maxDuration = 60; // room for a short wait when Groq rate-limits
+export const maxDuration = 150; // room for a short wait when Groq rate-limits, and for OdysseyXL to make an image
 
 const MAX_ROUNDS = 4;
 /** the model announcing it's ending the chat, e.g. "I'm ending this conversation" */
@@ -206,7 +207,7 @@ export async function POST(req: Request) {
           const complete = () =>
             streamCompletion({
               messages: convo,
-              tools: withTools ? toolSchemas : undefined,
+              tools: withTools ? toolSchemas() : undefined,
               signal: req.signal,
               sessionId: conversationId,
               onText: (delta) => {
@@ -289,6 +290,17 @@ export async function POST(req: Request) {
             seenCalls.add(key);
             fresh++;
             const started = Date.now();
+            // Making an image takes seconds, so the step shows while it runs (other tools are instant).
+            if (name === "generate_image") {
+              const a = imageArgs(args);
+              const label = modelLabel(a.model);
+              send({ type: "tool_start", id: call.id, name, args: a, label: `Making an image with ${label}`, doneLabel: `Made an image with ${label}` });
+              const { result, forModel, meta } = await generateImage(a, req.signal, allowImage(visitor));
+              send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
+              convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
+              used.push(name);
+              continue;
+            }
             const out = runTool(name, args);
             send({ type: "tool_start", id: call.id, name, args: out.args, label: out.label, doneLabel: out.doneLabel });
             send({ type: "tool_end", id: call.id, meta: out.meta, result: out.result, ms: Date.now() - started });

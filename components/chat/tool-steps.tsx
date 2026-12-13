@@ -101,6 +101,10 @@ export function ToolSteps({
   );
 }
 
+/** Keeps a long value (an image's data URL) from filling the step's details. */
+const shorten = (_: string, v: unknown) =>
+  typeof v === "string" && v.length > 200 ? `${v.slice(0, 48)}… (${Math.round(v.length / 1024)} KB)` : v;
+
 function StepRow({ step }: { step: Step }) {
   const [expanded, setExpanded] = useState(false);
   const running = step.status === "running";
@@ -166,7 +170,7 @@ function StepRow({ step }: { step: Step }) {
               <span className="text-foreground">{step.name}</span>({JSON.stringify(step.args)})
               {"\n"}
               <span className="text-subtle">→ </span>
-              {JSON.stringify(step.result, null, 2)}
+              {JSON.stringify(step.result, shorten, 2)}
             </pre>
           </motion.div>
         )}

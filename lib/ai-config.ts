@@ -24,3 +24,11 @@ export const STALLION = {
   /** a sleeping endpoint can take a while to wake */
   timeoutMs: 40_000,
 } as const;
+
+// OdysseyXL, Aayan's image model, for "make me an image of…" (lib/server/odyssey.ts). It runs in a
+// Hugging Face ZeroGPU Space (spaces/odysseyxl). ODYSSEY_SPACE_URL turns it on, e.g.
+// https://aayanmishra-ml-odysseyxl.hf.space; HF_TOKEN makes its GPU time count against that account.
+export const ODYSSEY = {
+  /** a queue, a cold start and the image itself can all take a while */
+  timeoutMs: 100_000,
+} as const;

@@ -23,6 +23,13 @@ const PHOTO_LIMITS = [
 ];
 const photoHits = new Map<string, number[]>();
 
+// Images from OdysseyXL: each one spends ZeroGPU time from the site owner's allowance.
+const IMAGE_LIMITS = [
+  { windowMs: 60_000, max: 2 },
+  { windowMs: 60 * 60_000, max: 8 },
+];
+const imageHits = new Map<string, number[]>();
+
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
 }
@@ -48,3 +55,6 @@ export const allow = (visitor: string) => check(hits, LIMITS, visitor);
 
 /** True if this visitor may send another photo for Stallion now. */
 export const allowPhoto = (visitor: string) => check(photoHits, PHOTO_LIMITS, visitor);
+
+/** True if this visitor may have another image made now. */
+export const allowImage = (visitor: string) => check(imageHits, IMAGE_LIMITS, visitor);

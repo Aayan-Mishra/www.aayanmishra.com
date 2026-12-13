@@ -9,6 +9,7 @@ import { searchBlog } from "./blog-search";
 import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
+import { odysseyReady } from "./odyssey";
 
 type Json = Record<string, unknown>;
 
@@ -225,11 +226,35 @@ const TOOLS: Record<string, ToolDef> = {
   },
 };
 
-/** Tool list in the OpenAI-compatible format Groq expects. */
-export const toolSchemas = Object.entries(TOOLS).map(([name, t]) => ({
+/** generate_image runs asynchronously, so app/api/chat/route.ts handles it rather than runTool.
+ *  It's only offered when the OdysseyXL Space is connected. */
+const GENERATE_IMAGE = {
+  description:
+    "Make an image with OdysseyXL, Aayan's own image model (an SDXL fine-tune for photorealism), when the visitor asks for a picture. Takes a few seconds.",
+  parameters: {
+    type: "object",
+    properties: {
+      prompt: {
+        type: "string",
+        description:
+          "What to draw, in English, under 60 words: the subject, setting, lighting and style. Keep everything the visitor asked for and add photographic detail.",
+      },
+      aspect: { type: "string", enum: ["square", "portrait", "landscape"] },
+      model: { type: "string", description: 'Only if the visitor names an OdysseyXL version, e.g. "2.0". Leave it out otherwise.' },
+    },
+    required: ["prompt"],
+    additionalProperties: false,
+  },
+};
+
+const schemas = Object.entries(TOOLS).map(([name, t]) => ({
   type: "function" as const,
   function: { name, description: t.description, parameters: t.parameters },
 }));
+
+/** Tool list in the OpenAI-compatible format Groq expects (checked per request, as it depends on settings). */
+export const toolSchemas = () =>
+  odysseyReady() ? [...schemas, { type: "function" as const, function: { name: "generate_image", ...GENERATE_IMAGE } }] : schemas;
 
 
 export function runTool(name: string, args: Json) {
@@ -256,6 +281,7 @@ const FOLLOW_UPS: Record<string, string[]> = {
   get_timeline: ["Compare Athena and OdysseyXL", "Where has he worked?", "How can I contact him?"],
   search_blog: ["What else has he written?", "What projects has he built?", "How can I contact him?"],
   run_stallion: ["How was Stallion trained?", "What is Senna?", "What other projects has he built?"],
+  generate_image: ["How was OdysseyXL trained?", "Compare OdysseyXL with FLUX", "What other projects has he built?"],
 };
 
 export function followUpsFor(toolNames: string[]) {

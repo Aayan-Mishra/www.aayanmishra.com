@@ -219,7 +219,7 @@ const MOUNTAIN = "/images/terms/odysseyxl-mountain.webp";
 const DENOISE = { start: 0.35, clean: 2.6, hold: 5.4, end: 6.0 }; // seconds
 const DIFFUSION_STEPS = 30;
 
-function paintNoise(canvas: HTMLCanvasElement) {
+export function paintNoise(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const img = c.createImageData(canvas.width, canvas.height);
