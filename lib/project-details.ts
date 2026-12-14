@@ -84,6 +84,33 @@ export const projectDetails: Record<string, ProjectDetails> = {
     ],
   },
 
+  "odyssey-pro": {
+    bloom:
+      "Odyssey Pro is Aayan's agentic multimodal generation system, in alpha. Give it a short request and it plans the piece, writes its own detailed prompt, chooses between a still image and a five-second video with sound, and makes it. It runs state-of-the-art models on one shared GPU by using quantised builds and loading only what each step needs.",
+    purpose:
+      "To turn a few words into a finished image or video without the person needing to write a careful prompt or pick a model. A language model plans each request: whether it should be a still or a clip, its shape, and the detailed prompt the generator needs, following the generator's own prompt-writing guide. Then the image or video model makes it. You can try it by asking Bloom for an image or a video, or on its Hugging Face Space.",
+    solves:
+      "The best open image and video models need several hundred GB of GPU memory at full precision, far more than the largest GPU on Hugging Face's ZeroGPU (96 GB). Odyssey Pro runs Unsloth's quantised GGUF builds in llama.cpp and stable-diffusion.cpp, and each step loads only the models it needs, so planning and images fit on half a GPU and a video on a whole one. Measured on the Space, a plan takes about 7 seconds, an image about 10 and a five-second video with sound about 41.",
+    stack: [
+      { name: "Qwen4-35B-A3B", role: "Plans the request and writes the prompt", icon: "Qwen" },
+      { name: "MiniMax-H3-Image", role: "Makes images" },
+      { name: "MiniMax-H3", role: "Makes video with sound" },
+      { name: "Unsloth GGUFs", role: "Quantised builds of each model", icon: "Unsloth" },
+      { name: "llama.cpp", role: "Runs the planner" },
+      { name: "stable-diffusion.cpp", role: "Runs the image and video models" },
+      { name: "ZeroGPU", role: "An RTX Pro 6000 Blackwell on demand", icon: "Hugging Face" },
+      { name: "Gradio", role: "The Space and its API" },
+      { name: "Python", role: "Language" },
+    ],
+    gallery: [
+      { src: "/images/projects/odyssey-pro/cowboy.webp", alt: "A cowboy swinging a lasso on a galloping horse, made with Odyssey Pro" },
+      { src: "/images/projects/odyssey-pro/village.webp", alt: "A coastal village with cherry blossom and wooden boats at sunrise, made with Odyssey Pro" },
+      { src: "/images/projects/odyssey-pro/wolf.webp", alt: "A grey wolf on a snowy mountain ridge, made with Odyssey Pro" },
+      { src: "/images/projects/odyssey-pro/field.webp", alt: "A woman in a white dress in a grass field at sunset, made with Odyssey Pro", fit: "contain" },
+      { src: "/images/projects/odyssey-pro/mountains.webp", alt: "Snowy peaks catching the last light under cloud, made with Odyssey Pro", fit: "contain" },
+    ],
+  },
+
   maverick: {
     video: video("maverick"),
     bloom:

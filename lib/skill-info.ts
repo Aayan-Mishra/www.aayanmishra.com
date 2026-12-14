@@ -76,7 +76,7 @@ export const skillInfo: Record<string, SkillInfo> = {
   Python: {
     what: "The most popular programming language for AI and data work. It reads almost like plain English and has a library for nearly everything.",
     uses: "Web back-ends, automation, data analysis, robotics, scientific research.",
-    projects: ["athena", "odysseyxl", "maverick", "senna", "fractal", "stallion"],
+    projects: ["athena", "odysseyxl", "odyssey-pro", "maverick", "senna", "fractal", "stallion"],
     href: "https://www.python.org",
     linkLabel: "python.org",
   },

@@ -1,5 +1,6 @@
 // Each project's own address (/projects/athena): the home page with that project's popup open, so a
-// shared link goes straight to its video. The link preview is the video's poster. Only projects with
+// shared link goes straight to its video. The link preview is the video's poster, or the card picture for a
+// project without a video. Only projects with
 // a popup get an address; any other /projects/... address is a 404.
 
 import type { Metadata } from "next";
@@ -25,7 +26,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${p.name} — ${profile.name}`;
   const description = p.summary;
   const poster = projectDetails[slug].video?.poster;
-  const images = poster ? [{ url: poster, width: 1920, height: 1080, alt: `${p.name}'s launch video` }] : undefined;
+  const images = poster
+    ? [{ url: poster, width: 1920, height: 1080, alt: `${p.name}'s launch video` }]
+    : [{ url: p.image, alt: p.name }];
   return {
     title,
     description,
