@@ -1,9 +1,9 @@
 "use client";
 
 import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Download, Maximize2 } from "lucide-react";
+import { ArrowUpRight, CheckIcon, Download, Maximize2, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Aspect, ImageRequest, ImageStep, Mode } from "@/lib/server/odyssey";
+import type { Aspect, Check, ImageRequest, ImageStep, Mode } from "@/lib/server/odyssey";
 import type { Step } from "@/lib/use-chat";
 import { ImageViewer } from "../ui/image-viewer";
 import { ease } from "../ui/primitives";
@@ -30,7 +30,7 @@ const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how
   pro: {
     name: "Odyssey Pro",
     what: (r) =>
-      r.kind === "video" ? "Video with sound · about a minute" : r.kind === "either" ? "Image or video · about a minute" : "Image · about a minute",
+      r.kind === "video" ? "Video with sound · about three minutes" : r.kind === "either" ? "Image or video · a few minutes" : "16 MP image · a minute or two",
     how: "Agentic multimodal generation",
     alpha: true,
   },
@@ -49,7 +49,9 @@ function readable(prompt: string) {
   const scene = field("integrated_multimodal_description");
   if (!scene) return prompt;
   const sound = field("overall_soundscape");
-  return [scene.replace(/\[Shot \d+\]\s*/g, ""), sound && sound !== "N/A" ? `Sound: ${sound}` : ""].filter(Boolean).join("\n");
+  return [scene.replace(/\[Shot \d+\]\s*/g, "").replace(/<Picture 1>/g, "the opening frame"), sound && sound !== "N/A" ? `Sound: ${sound}` : ""]
+    .filter(Boolean)
+    .join("\n");
 }
 
 const clock = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
@@ -62,6 +64,9 @@ const noJob = () => undefined;
  * which fills with the coloured noise a diffusion model starts from until the picture (or video)
  * sharpens out of it. The making itself happens in components/chat/image-store.ts.
  */
+/** Megapixels, rounded: 5024x3360 is 17 by area, but it's MiniMax's 16 MP size, so it says 16. */
+const megapixels = (w: number, h: number) => Math.max(1, Math.round((w * h) / (1024 * 1024)));
+
 export function ImageCard({ step }: { step: Step }) {
   const still = useReducedMotion();
   const job = useSyncExternalStore(subscribeJobs, () => getJob(step.id), noJob);
@@ -136,8 +141,50 @@ function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode:
   );
 }
 
-const progress = (job: Extract<Job, { phase: "making" }>, r: Ready) =>
-  job.mode === "odysseyxl" ? xlName(r.request.model) : "Odyssey Pro is at work";
+function progress(job: Extract<Job, { phase: "making" }>, r: Ready) {
+  if (job.mode === "odysseyxl") return xlName(r.request.model);
+  if (job.status === "checking") return "Odyssey Pro is checking its work";
+  if (job.status === "fixing") return "Odyssey Pro is fixing its work";
+  return "Odyssey Pro is at work";
+}
+
+type Line = { item: string; state: "checking" | "fixing" | "ok" | "failed"; fixed?: boolean; note?: string };
+
+/** What Odyssey Pro checks in what it made: the list while it's checking and fixing, then the results. */
+function CheckList({ title, lines }: { title: string; lines: Line[] }) {
+  return (
+    <div>
+      <p className="font-medium text-foreground/80">{title}</p>
+      <ul className="mt-1 space-y-0.5">
+        {lines.map((l) => (
+          <li key={l.item} title={l.note || undefined} className="flex items-start gap-1.5 leading-5">
+            {l.state === "ok" ? (
+              <CheckIcon aria-label="Passed" className="mt-1 size-3 shrink-0 text-foreground/70" />
+            ) : l.state === "checking" ? (
+              <span aria-hidden className="mx-[3px] mt-[7px] size-1.5 shrink-0 rounded-full bg-subtle" />
+            ) : (
+              <XIcon aria-label={l.state === "fixing" ? "Being fixed" : "Didn't pass"} className="mt-1 size-3 shrink-0 text-subtle" />
+            )}
+            <span className={l.state === "failed" ? "text-subtle" : ""}>{l.item}</span>
+            {(l.fixed || l.state === "fixing") && (
+              <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[10px] leading-4">
+                {l.fixed ? "Fixed" : "Fixing"}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The list while it's being made: every check pending while checking, the failed ones marked while fixing. */
+function liveLines(checks: string[], status: string | undefined, fixing: string[] = []): Line[] {
+  return checks.map((item) => ({ item, state: status === "fixing" ? (fixing.includes(item) ? "fixing" : "ok") : "checking" }));
+}
+
+const resultLines = (checks: Check[]): Line[] =>
+  checks.map((c) => ({ item: c.item, state: c.ok ? "ok" : "failed", fixed: c.fixed, note: c.note }));
 
 function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | undefined; ratio: number; still: boolean }) {
   const openProject = useProjectOpener();
@@ -258,6 +305,15 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
               {prompt}
             </p>
           )}
+          {making?.checks?.length ? (
+            <CheckList
+              title={making.status === "fixing" ? "Fixing what didn't pass" : "Checking its work"}
+              lines={liveLines(making.checks, making.status, making.fixing)}
+            />
+          ) : null}
+          {made?.checks?.length ? (
+            <CheckList title={made.kind === "video" ? "Checked its opening frame" : "Checked its work"} lines={resultLines(made.checks)} />
+          ) : null}
           {failed && (
             <p role="alert" className="leading-5">
               {failed.error}
@@ -304,6 +360,18 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
                 </>
               )}
               <span className="ml-auto flex items-center gap-3">
+                {made.full && (
+                  <a
+                    href={made.full}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open the full-size original"
+                    className="group inline-flex items-center gap-0.5 tabular-nums transition-colors hover:text-foreground"
+                  >
+                    {megapixels(made.width, made.height)} MP
+                    <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </a>
+                )}
                 <a href={made.src} download={filename} className="inline-flex items-center gap-1 transition-colors hover:text-foreground">
                   <Download className="size-3.5" />
                   Save
@@ -337,6 +405,14 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
               <br />
               {made.mode === "pro" ? "Odyssey Pro" : made.model}
               {made.seed > 0 ? ` · seed ${made.seed}` : ""}
+              {made.full && (
+                <>
+                  {" · "}
+                  <a href={made.full} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">
+                    Full size, {megapixels(made.width, made.height)} MP
+                  </a>
+                </>
+              )}
             </>
           }
         />

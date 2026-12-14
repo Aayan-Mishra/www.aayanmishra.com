@@ -23,6 +23,9 @@ export type ImageRequest = { prompt: string; aspect?: Aspect; kind: Kind; model?
 /** What a generate_image step sends the browser. `mode` is set when there's nothing to choose. */
 export type ImageStep = { request: ImageRequest; modes: Mode[]; mode?: Mode; ticket: string } | { error: string };
 
+/** One thing Odyssey Pro checked in what it made (for a video, in its opening frame). */
+export type Check = { item: string; ok: boolean; note: string; fixed: boolean };
+
 /** A finished image or video, as the card shows it. */
 export type Made = {
   kind: "image" | "video";
@@ -35,6 +38,12 @@ export type Made = {
   width: number;
   height: number;
   seconds: number;
+  /** Odyssey Pro only: what it checked, and how many of those its fix put right */
+  checks?: Check[];
+  fixed?: number;
+  /** Odyssey Pro images only: the full-size original (16 MP) on the Space, kept there for a day. `src` is
+   *  a copy at most 2048 px wide, since the original is too big to pass through here. */
+  full?: string;
 };
 
 /** Something that went wrong, as the card shows it: `retry` offers "Try again". */
@@ -44,6 +53,9 @@ export type Failed = { error: string; retry: boolean };
 export type ProStatus =
   | { status: "waiting" | "planning" }
   | { status: "drawing" | "filming"; kind: "image" | "video"; aspect: Aspect; prompt: string }
+  /** checking what it made against the plan's checks; fixing the ones that failed */
+  | { status: "checking"; kind: "image" | "video"; aspect: Aspect; prompt: string; checks: string[] }
+  | { status: "fixing"; kind: "image" | "video"; aspect: Aspect; prompt: string; checks: string[]; fixing: string[] }
   | { status: "done"; made: Made }
   | ({ status: "error" } & Failed)
   /** this check failed (not the job): the job may still be running, so check again shortly */
@@ -109,20 +121,51 @@ export const modelLabel = (model?: string) => {
 
 /** Runs the tool, which only gets things ready: the step's labels and result, what the model reads, and
  *  `notice`, a line Bloom says first when Odyssey Pro isn't allowed where the visitor is (`proAllowed`). */
-export function startImage(args: Record<string, unknown>, { proAllowed = true } = {}) {
+/** Odyssey Pro's share of today's GPU time is used up (lib/server/gpu-budget.ts), said word for word. */
+export const proResting = (back: string) =>
+  `Odyssey Pro has used today's GPU time, so the request has been routed to OdysseyXL. Odyssey Pro is back ${back}.`;
+
+// an earlier reply in the chat may have said Odyssey Pro was rerouted; the model copies it unless told not to
+const NOTHING_ROUTED = "Nothing was rerouted this time, whatever an earlier reply said: don't say Odyssey Pro is unavailable, used up or rerouted.";
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NOTICES = new RegExp(
+  [escape(PRO_UNAVAILABLE), proResting("\u0000").split("\u0000").map(escape).join("[^.\\n]*")].map((n) => `\\s*${n}`).join("|"),
+  "g",
+);
+
+/** A past reply without the notices the site added to it word for word. Left in the history, the model
+ *  copies them into later replies, even instead of making the next picture. */
+export const withoutNotices = (reply: string) => reply.replace(NOTICES, "");
+
+/** Whether each mode may start today without eating into the GPU time held back for Aayan, and when it's back. */
+export type Budget = { pro: boolean; xl: boolean; back: string };
+
+export function startImage(args: Record<string, unknown>, { proAllowed = true, budget }: { proAllowed?: boolean; budget?: Budget } = {}) {
   const { mode: asked, ...request } = imageRequest(args);
-  // where Odyssey Pro isn't allowed, everything goes to OdysseyXL, which only makes still images
-  const routed = proReady() && !proAllowed && xlReady() && asked !== "odysseyxl" && !request.model;
-  if (!proAllowed && request.kind !== "image") request.kind = "image";
+  const proOpen = proAllowed && (budget?.pro ?? true);
+  const xlOpen = xlReady() && (budget?.xl ?? true);
+  // where Odyssey Pro isn't allowed, or has used today's GPU time, everything goes to OdysseyXL, which only
+  // makes still images
+  const notice =
+    proReady() && !proOpen && xlOpen && asked !== "odysseyxl" && !request.model
+      ? proAllowed
+        ? proResting(budget?.back ?? "tomorrow")
+        : PRO_UNAVAILABLE
+      : undefined;
+  if (!proOpen && request.kind !== "image") request.kind = "image";
   const video = request.kind === "video";
   const thing = video ? "a video" : "an image";
   const labels = { label: `Writing ${thing} prompt`, doneLabel: `Wrote ${thing} prompt` };
-  const modes = MODES.filter((m) => (m === "odysseyxl" ? xlReady() && !video : proReady() && proAllowed));
+  const modes = MODES.filter((m) => (m === "odysseyxl" ? xlOpen && !video : proReady() && proOpen));
 
   if (!request.prompt || !modes.length) {
+    const resting = !!budget && ((proReady() && proAllowed && !budget.pro) || (xlReady() && !budget.xl));
     const error = !request.prompt
       ? "There was no prompt, so nothing was made."
-      : video
+      : resting
+        ? `Image making has used today's GPU time, so nothing was made. It's back ${budget.back}.`
+        : video
         ? "Videos need Odyssey Pro, which isn't connected on this site, so nothing was made. Say you can only make still images here."
         : "Image making isn't connected on this site right now, so nothing was made.";
     return { ...labels, args: request, result: { error } as ImageStep, forModel: { error }, meta: "Couldn't start" };
@@ -133,11 +176,11 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true } 
   const mode = modes.length === 1 ? modes[0] : preferred && modes.includes(preferred) ? preferred : undefined;
   const ticket = sign("make", requestFields(request), MAKE_TTL_MS);
   const takes = mode === "odysseyxl" ? "a few seconds" : "about a minute";
-  const note = routed
-    ? `The card is making it now as a still image with OdysseyXL, which takes ${takes}. The visitor has already been told: "${PRO_UNAVAILABLE}" Don't repeat or reword that, and don't mention their location. In one short sentence, say it'll be ready in a few seconds.`
+  const note = notice
+    ? `The card is making it now as a still image with OdysseyXL, which takes ${takes}. The visitor has already been told: "${notice}" Don't repeat or reword that, and don't mention their location or GPU time. In one short sentence, say it'll be ready in a few seconds.`
     : mode
-      ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**.`
-      : "The card is asking the visitor to choose OdysseyXL or Odyssey Pro, and nothing is made until they do. In one short sentence, invite them to pick a mode in the card.";
+      ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**. ${NOTHING_ROUTED}`
+      : `The card is asking the visitor to choose OdysseyXL or Odyssey Pro, and nothing is made until they do. Both are open for this one. In one short sentence, invite them to pick a mode in the card. ${NOTHING_ROUTED}`;
 
   return {
     ...labels,
@@ -149,13 +192,13 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true } 
       note: `${note} It isn't made yet and you can't see it, so never describe it or say it's finished.`,
     },
     meta: mode ? MODE_NAMES[mode] : "Pick a mode",
-    ...(routed && { notice: PRO_UNAVAILABLE }),
+    ...(notice && { notice }),
   };
 }
 
 // --- Making it (app/api/odyssey/route.ts) --------------------------------------------------------
 
-type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable" | "resting";
 
 const FAILURES: Record<Failure, string> = {
   not_connected: "It isn't connected on this site right now.",
@@ -168,15 +211,34 @@ const FAILURES: Record<Failure, string> = {
   limited: "You've made a few in the last few minutes. Try again in a little while.",
   expired: "This request has expired. Ask Bloom again.",
   unavailable: "Odyssey Pro isn't available in your location.",
+  resting: "It has used today's GPU time. Try again tomorrow.",
 };
 
 export const failed = (why: Failure, message?: string): Failed => ({
   error: message || FAILURES[why],
-  retry: !["unsafe", "bad_request", "expired", "unavailable"].includes(why),
+  retry: !["unsafe", "bad_request", "expired", "unavailable", "resting"].includes(why),
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** The address of a full-size picture the Space kept, if `path` is exactly the kind it hands out. */
+function fullUrl(path: unknown): string | undefined {
+  const base = (process.env.ODYSSEY_PRO_SPACE_URL ?? "").replace(/\/+$/, "");
+  const p = str(path);
+  if (!/^https:\/\/[a-z0-9-]+\.hf\.space$/.test(base)) return undefined;
+  if (!/^\/gradio_api\/file=\/[A-Za-z0-9_/.-]+\/[A-Za-z0-9_-]{24,}\.webp$/.test(p) || p.includes("..")) return undefined;
+  return base + p;
+}
+
+/** a short list of short strings from the Space, at most five */
+const strings = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 5).map((x) => x.slice(0, 160)) : [];
+const checksOf = (v: unknown): Check[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object" && typeof (c as Record<string, unknown>).item === "string")
+    .slice(0, 5)
+    .map((c) => ({ item: str(c.item).slice(0, 160), ok: c.ok === true, note: str(c.note).slice(0, 200), fixed: c.fixed === true }));
 
 /** OdysseyXL makes the image in one call to its Space. */
 export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ made: Made } | Failed> {
@@ -249,6 +311,10 @@ export async function proStatus(job: string, signal: AbortSignal): Promise<ProSt
       return { status: out.status };
     case "drawing":
     case "filming":
+      // while drawing, `stage` says whether it's checking what it drew or fixing it
+      if (out.stage === "checking") return { status: "checking", kind, aspect, prompt, checks: strings(out.checks) };
+      // the checks being fixed; the full list came with the check before
+      if (out.stage === "fixing") return { status: "fixing", kind, aspect, prompt, checks: [], fixing: strings(out.fixing) };
       return { status: out.status, kind, aspect, prompt };
     case "done": {
       const src = str(kind === "video" ? out.video : out.image);
@@ -266,6 +332,9 @@ export async function proStatus(job: string, signal: AbortSignal): Promise<ProSt
           width: num(out.width),
           height: num(out.height),
           seconds: num(out.seconds),
+          checks: checksOf(out.checks),
+          fixed: num(out.fixed),
+          ...(kind === "image" && fullUrl(out.full) && { full: fullUrl(out.full) }),
         },
       };
     }

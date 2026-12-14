@@ -232,7 +232,7 @@ const TOOLS: Record<string, ToolDef> = {
 function generateImageSchema() {
   const xl = xlReady();
   const pro = proReady();
-  const modes = [xl && "OdysseyXL (Aayan's SDXL fine-tune for photoreal images, a few seconds)", pro && "Odyssey Pro (his agentic multimodal generation system, in alpha: it plans the request and makes an image, or a five-second video with sound)"].filter(Boolean);
+  const modes = [xl && "OdysseyXL (Aayan's SDXL fine-tune for photoreal images, a few seconds)", pro && "Odyssey Pro (his agentic multimodal generation system, in alpha: it plans the request, makes a 16-megapixel image or a five-second 1344×768 video with sound, then checks it against the request and fixes what's wrong)"].filter(Boolean);
   return {
     description: `Make ${pro ? "an image or a short video" : "an image"} for the visitor with Aayan's own models: ${modes.join(", or ")}.${xl && pro ? " The card lets the visitor choose between them." : ""} It returns straight away; the card makes it.`,
     parameters: {

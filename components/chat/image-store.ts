@@ -7,16 +7,22 @@
 
 import type { Aspect, ImageRequest, Made, Mode, ProStatus } from "@/lib/server/odyssey";
 
+type ProStage = "waiting" | "planning" | "drawing" | "checking" | "fixing" | "filming";
+const STAGES: ProStage[] = ["waiting", "planning", "drawing", "checking", "fixing", "filming"];
+
 export type Job =
   | {
       phase: "making";
       mode: Mode;
       started: number;
       /** Odyssey Pro's progress, and its plan once Qwen4 has written it */
-      status?: "waiting" | "planning" | "drawing" | "filming";
+      status?: ProStage;
       kind?: "image" | "video";
       aspect?: Aspect;
       prompt?: string;
+      /** what it's checking in what it made, and the ones it's fixing */
+      checks?: string[];
+      fixing?: string[];
     }
   | { phase: "done"; made: Made }
   | { phase: "error"; mode: Mode; error: string; retry: boolean };
@@ -41,7 +47,7 @@ export function subscribeJobs(fn: () => void) {
 export const clearJob = (id: string) => set(id, null);
 
 /** how often to check on a Pro job: a video takes minutes, so less often */
-const CHECK_MS = { waiting: 2500, planning: 2500, drawing: 2500, filming: 5000 } as const;
+const CHECK_MS: Record<ProStage, number> = { waiting: 2500, planning: 2500, drawing: 2500, checking: 2500, fixing: 2500, filming: 5000 };
 /** the Space keeps a job for 30 minutes; a video should take well under this */
 const GIVE_UP_MS = 15 * 60_000;
 /** checks in a row that can fail (the Space waking up, say) before giving up on a job */
@@ -99,22 +105,34 @@ export async function make(id: string, mode: Mode, request: ImageRequest, ticket
 
     const queued = await post({ action: "pro", request, ticket });
     if (typeof queued.job !== "string") return fail(id, mode, queued);
-    let status: keyof typeof CHECK_MS = "waiting";
+    let status: ProStage = "waiting";
+    let checks: string[] = [];
     let missed = 0;
     while (Date.now() - started < GIVE_UP_MS) {
       await sleep(CHECK_MS[status]);
       const out = (await post({ action: "poll", job: queued.job, ticket: queued.ticket })) as ProStatus | Record<string, unknown>;
       if (out.status === "done") return set(id, { phase: "done", made: playable((out as { made: Made }).made) });
       if (out.status === "error") return fail(id, mode, out);
-      if (out.status !== "waiting" && out.status !== "planning" && out.status !== "drawing" && out.status !== "filming") {
+      if (!STAGES.includes(out.status as ProStage)) {
         // the check itself failed: the job may well still be running
         if (++missed >= MAX_MISSED_CHECKS) return fail(id, mode, { error: "Lost track of it. Try again in a minute.", retry: true });
         continue;
       }
       missed = 0;
-      status = out.status;
+      status = out.status as ProStage;
       const plan = "prompt" in out ? (out as { kind: "image" | "video"; aspect: Aspect; prompt: string }) : null;
-      set(id, { phase: "making", mode, started, status, ...(plan && { kind: plan.kind, aspect: plan.aspect, prompt: plan.prompt }) });
+      // the list of checks arrives while checking, and stays for the fix that follows
+      if ("checks" in out && Array.isArray(out.checks) && out.checks.length) checks = out.checks as string[];
+      const fixing = "fixing" in out && Array.isArray(out.fixing) ? (out.fixing as string[]) : undefined;
+      set(id, {
+        phase: "making",
+        mode,
+        started,
+        status,
+        ...(plan && { kind: plan.kind, aspect: plan.aspect, prompt: plan.prompt }),
+        ...((status === "checking" || status === "fixing") && checks.length && { checks }),
+        ...(status === "fixing" && fixing && { fixing }),
+      });
     }
     fail(id, mode, { error: "It's taking much longer than usual. Try again later.", retry: true });
   } catch {

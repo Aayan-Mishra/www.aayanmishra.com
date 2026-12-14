@@ -8,14 +8,15 @@ sdk_version: 6.33.0
 python_version: "3.12"
 app_file: app.py
 pinned: false
-short_description: An agentic multimodal generation system, on ZeroGPU
+short_description: Plans, makes, checks and fixes images and videos, on ZeroGPU
 startup_duration_timeout: 1h
 models:
   - unsloth/Qwen4-35B-A3B-GGUF
   - unsloth/MiniMax-H3-Image-GGUF
   - unsloth/MiniMax-H3-GGUF
   - MiniMaxAI/MiniMax-H3-Image
-# Downloaded when the Space is built (about 87 GB), so restarts don't wait on them.
+# Downloaded when the Space is built (about 87 GB), so restarts don't wait on them. Qwen4's vision
+# projector (0.9 GB) is fetched when the app starts instead.
 preload_from_hub:
   - unsloth/Qwen4-35B-A3B-GGUF UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf,UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf
   - unsloth/MiniMax-H3-Image-GGUF minimax_h3_image_pruned-UD-Q6_K_XL.gguf
@@ -26,16 +27,26 @@ preload_from_hub:
 
 # Odyssey Pro (alpha)
 
-An agentic multimodal generation system: write a short request, and it plans the piece, writes its own
-detailed prompt, decides whether it should be a still image or a short video with sound, and makes it.
+An agentic multimodal generation system: write a short request, and it plans the piece, decides
+whether it should be a still image or a short video with sound, makes it, then checks what it made
+against what you asked for and fixes what's wrong.
 
 ## How it works
 
-1. **Qwen4-35B-A3B** reads the request, decides whether it should be a still image or a video, and
-   rewrites it as the detailed English prompt MiniMax's models expect (following MiniMax's own
-   prompt-writing guide for H3).
-2. **MiniMax-H3-Image** draws the image, or **MiniMax-H3** films a five-second clip with its own
-   soundtrack. Both share one Qwen3-VL-32B text encoder.
+1. **Plan.** Qwen4-35B-A3B reads the request, decides between a still image and a video, writes the
+   detailed English prompt MiniMax's models expect (following MiniMax's own prompt-writing guide for
+   H3), and lists what the result must show: the subjects and how many, any words with their exact
+   spelling, colours, positions and style.
+2. **Make.** MiniMax-H3-Image draws the image. For a video it draws the opening frame first.
+3. **Check.** Qwen4 looks at the picture and checks it against that list. If anything fails, it
+   rewrites the prompt to fix just that.
+4. **Fix.** H3-Image draws it again, Qwen4 checks the new picture, and whichever picture passes more
+   checks is kept. One fix at most, to save GPU time.
+5. **Film.** For a video, MiniMax-H3 films a five-second clip with its own soundtrack, starting from
+   the checked opening frame, so the expensive step only runs on a picture that has passed.
+
+The loop is in `odyssey_pro/agent.py`. The steps that need a GPU are passed in, so the same loop runs
+on ZeroGPU (`app.py`) or on any machine with a large enough GPU.
 
 ## Running state-of-the-art models on one GPU
 
@@ -45,6 +56,7 @@ GPU has (96 GB at most). Odyssey Pro runs Unsloth's quantised GGUF builds instea
 | Part | Build | Size |
 |---|---|---|
 | Qwen4-35B-A3B | UD-Q2_K_XL | 16.2 GB on the GPU, plus an 11.5 GB n-gram table read from disk |
+| Qwen4's vision projector, for checking | BF16 | 0.9 GB |
 | MiniMax-H3-Image | UD-Q6_K_XL | 17.6 GB |
 | MiniMax-H3 (video with sound) | Q6_K | 16.6 GB |
 | Qwen3-VL-32B text encoder | Q4_K_M | 18.2 GB |
@@ -52,19 +64,27 @@ GPU has (96 GB at most). Odyssey Pro runs Unsloth's quantised GGUF builds instea
 
 They don't need to fit at once: each step starts its own program (llama.cpp for Qwen4,
 stable-diffusion.cpp for MiniMax), which loads only that step's models and exits when it's done.
-Planning and images use half a GPU (48 GB); video uses a whole one (96 GB).
+Planning, checking and images use half a GPU (48 GB); video uses a whole one (96 GB).
 
 Measured on ZeroGPU (RTX Pro 6000 Blackwell):
 
 | Step | Time |
 |---|---|
 | Planning with Qwen4 | about 7 s, or 55 s when its 16 GB isn't already in memory |
-| An image with MiniMax-H3-Image (1216×832, 6 steps) | 10 to 24 s |
-| A five-second video with sound with MiniMax-H3 (864×480, 8 steps) | about 41 s |
+| A 16 MP image with MiniMax-H3-Image (5024×3360, 6 steps) | about 55 s |
+| A video's 4 MP opening frame | about 15 s |
+| Checking a picture with Qwen4 | 6 to 14 s |
+| A five-second video with sound with MiniMax-H3 (1344×768, 8 steps) | about 128 s |
+
+A whole 16 MP image, checked, took about 80 s (about 2½ minutes when it needs a fix); a checked
+1344×768 video took about 2¾ minutes. Images come back as a 2048 px copy plus `full`, the 16 MP
+original, which the Space keeps for a day. Videos are made at H3's largest native size; MiniMax's 2K
+regenerator isn't released.
 
 ## Setting it up
 
-1. Create a Gradio Space and upload `app.py`, `requirements.txt`, `packages.txt` and this README.
+1. Create a Gradio Space and upload `app.py`, the `odyssey_pro` folder, `requirements.txt`, `packages.txt`
+   and this README.
 2. In **Settings → Space hardware**, choose **ZeroGPU** (a free account can host two ZeroGPU Spaces, PRO ten).
 3. The first build downloads about 87 GB of models, and the first start about 1 GB of prebuilt
    llama.cpp and stable-diffusion.cpp programs, checked against their published checksums.
@@ -84,9 +104,12 @@ A request runs as a job you check on, so a caller with a short time limit (like 
 | API | Inputs | Result |
 |---|---|---|
 | `start` | request, want (`image`, `video` or `auto`), aspect (`square`, `portrait`, `landscape`, or empty to let Qwen4 choose), seed (-1 for random), job (32 hex characters you choose) | Starts the job. Don't wait for this call: ask `result` |
-| `result` | job | `{"status": "waiting" \| "planning" \| "drawing" \| "filming" \| "done" \| "error", ...}` |
+| `result` | job | `{"status": "waiting" \| "planning" \| "drawing" \| "filming" \| "done" \| "error", "stage", ...}` |
 
 Once Qwen4 has planned it, `result` includes `kind`, `aspect` and `prompt`. When it's done it also has
 `image` (`data:image/webp;base64,...`) or `video` (`data:video/mp4;base64,...`), with `seed`, `width`,
-`height` and `seconds`. A failed job has `error` (`unsafe_prompt`, `unsafe_image`, `bad_request`,
+`height` and `seconds`, and `checks`: one `{"item", "ok", "note", "fixed"}` for each thing it checked
+(empty if checking didn't work that time; for a video, about its opening frame), with `fixed`, how many
+the fix put right. While it's drawing, `stage` says whether it's `drawing`, `checking` (with `checks`, the list) or
+`fixing` (with `fixing`, the ones it's putting right). A failed job has `error` (`unsafe_prompt`, `unsafe_image`, `bad_request`,
 `no_plan`, `too_large`, `quota` or `failed`) and a `message`. Jobs are kept in memory for 30 minutes.

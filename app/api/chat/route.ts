@@ -11,7 +11,8 @@ import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib
 import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
-import { proAllowedIn, startImage } from "@/lib/server/odyssey";
+import { backIn, COST, visitorsMay } from "@/lib/server/gpu-budget";
+import { proAllowedIn, startImage, withoutNotices } from "@/lib/server/odyssey";
 import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
@@ -29,9 +30,12 @@ const SAYS_ENDING =
 /** characters held back before streaming while a tool call might still follow */
 const PREAMBLE_HOLD = 160;
 // A reply that talks about a card ("the comparison card above") when no tool ran, so there's no card.
-const CLAIMS_CARD = /\bcards?\b|side[- ]by[- ]side/i;
+// a card, or a picture being made: both need a tool to have run (after one image, the model may say it's
+// making the next without asking for it)
+const CLAIMS_CARD =
+  /\bcards?\b|side[- ]by[- ]side|\b(?:I'm|I am|OdysseyXL is|Odyssey Pro is) (?:now )?making (?:it|one|that|this|an? (?:image|video|picture))\b|\bready in a few seconds\b/i;
 const NO_CARD_YET =
-  "No tool has run for this answer, so no card is showing, whatever earlier replies say. Call the tool that fits the visitor's latest message now (e.g. compare_projects to compare projects), then answer in 1–2 sentences.";
+  "No tool has run for this answer, so no card is showing and nothing is being made, whatever earlier replies say. Call the tool that fits the visitor's latest message now (e.g. compare_projects to compare projects, generate_image for a new picture), then answer in 1–2 sentences.";
 
 // used if the model ends the chat without saying anything first
 const ENDING_LINE = "I'm ending this conversation. You're welcome to start a new chat if you'd like to ask about Aayan's work.";
@@ -57,7 +61,7 @@ function parseBody(raw: unknown): ChatRequest | null {
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") return null;
     if (role === "user" && content.length > LIMITS.messageChars) return null;
     if (role === "assistant" && content.length > MAX_ASSISTANT_CHARS * 2) return null;
-    const text = content.trim().slice(0, role === "assistant" ? MAX_ASSISTANT_CHARS : LIMITS.messageChars);
+    const text = (role === "assistant" ? withoutNotices(content) : content).trim().slice(0, role === "assistant" ? MAX_ASSISTANT_CHARS : LIMITS.messageChars);
     if (text) turns.push({ role, content: text });
   }
   if (turns.at(-1)?.role !== "user") return null;
@@ -279,11 +283,17 @@ export async function POST(req: Request) {
             const started = Date.now();
             // The image card makes it afterwards (the visitor may pick a mode first): this only gets it ready.
             if (name === "generate_image") {
-              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)) });
+              // keeps the GPU time held back for Aayan out of visitors' reach (lib/server/gpu-budget.ts)
+              const [pro, xl, back] = await Promise.all([
+                visitorsMay(args.kind === "image" ? COST.proImage : COST.proVideo),
+                visitorsMay(COST.xl),
+                backIn(),
+              ]);
+              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)), budget: { pro, xl, back } });
               const { args: a, label, doneLabel, result, forModel, meta } = ready;
               send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
-              // said word for word, not left to the model: Odyssey Pro isn't allowed where they are
+              // said word for word, not left to the model: Odyssey Pro isn't allowed where they are, or is resting
               if ("notice" in ready && ready.notice) emit(ready.notice, true);
               convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
               used.push(name);

@@ -126,7 +126,7 @@ export const projects: Project[] = [
     name: "Odyssey Pro",
     period: "Dec 2026 — Present",
     summary:
-      "An agentic multimodal generation system that plans a request, writes its own prompt and makes an image or a short video with sound.",
+      "An agentic multimodal generation system that plans a request, makes an image or a short video with sound, then checks its own work and fixes what's wrong.",
     tags: ["Multimodal", "Agents", "ZeroGPU", "Alpha"],
     image: "/images/projects/odyssey-pro.jpg",
     links: [{ label: "Playground", href: "https://huggingface.co/spaces/aayanmishra-ml/Odyssey-Pro" }],
