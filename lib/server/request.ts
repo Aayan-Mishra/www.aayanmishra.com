@@ -21,3 +21,7 @@ export function sameOrigin(req: Request) {
 /** Who's asking, for the rate limits in lib/server/guard.ts. */
 export const visitorOf = (req: Request) =>
   req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
+
+/** The visitor's country (ISO 3166-1 alpha-2), from the header Vercel adds to every request.
+ *  Empty when there isn't one, as in local development. */
+export const countryOf = (req: Request) => (req.headers.get("x-vercel-ip-country") ?? "").trim().toUpperCase();

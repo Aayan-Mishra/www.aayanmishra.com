@@ -6,8 +6,8 @@
 // The tickets (lib/server/tickets.ts) keep it to prompts Bloom wrote and jobs this route started.
 
 import { allowImage, allowPoll, allowPro } from "@/lib/server/guard";
-import { failed, makeXL, proReady, proStatus, signedJob, signedRequest, startPro, xlReady } from "@/lib/server/odyssey";
-import { sameOrigin, visitorOf } from "@/lib/server/request";
+import { failed, makeXL, proAllowedIn, proReady, proStatus, signedJob, signedRequest, startPro, xlReady } from "@/lib/server/odyssey";
+import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
 
 export const maxDuration = 60;
 
@@ -40,6 +40,8 @@ export async function POST(req: Request) {
         return json(await makeXL(request, req.signal));
       }
       if (!proReady()) return json(failed("not_connected"));
+      // the chat never offers Odyssey Pro where it isn't allowed; this stops a request sent by hand
+      if (!proAllowedIn(countryOf(req))) return json(failed("unavailable"), 403);
       if (!allowPro(visitor)) return json(failed("limited"), 429);
       return json(await startPro(request, req.signal));
     }

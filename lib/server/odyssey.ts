@@ -55,6 +55,27 @@ export const odysseyReady = () => xlReady() || proReady();
 
 export const MODE_NAMES: Record<Mode, string> = { odysseyxl: "OdysseyXL", pro: "Odyssey Pro" };
 
+// MiniMax H3's licence (which Odyssey Pro runs on) doesn't cover the US, the EU, the UK or South Korea,
+// so visitors there get OdysseyXL instead, and the Odyssey Pro Space is never asked.
+const PRO_EXCLUDED = new Set([
+  // United States, with its territories
+  "US", "PR", "GU", "VI", "AS", "MP", "UM",
+  // United Kingdom
+  "GB",
+  // Republic of Korea
+  "KR",
+  // European Union: the 27 member states, then the parts of it that have their own country codes
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
+  "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+  "GF", "GP", "MQ", "RE", "YT", "MF", "AX",
+]);
+
+/** Whether Odyssey Pro may be used for a visitor in `country` (lib/server/request.ts countryOf). */
+export const proAllowedIn = (country: string) => !PRO_EXCLUDED.has(country);
+
+/** What Bloom says first when a visitor's request goes to OdysseyXL because of where they are. */
+export const PRO_UNAVAILABLE = "Sorry! But Odyssey Pro isn't available in your location; the request has been routed to OdysseyXL.";
+
 const ASPECTS: Aspect[] = ["square", "portrait", "landscape"];
 const KINDS: Kind[] = ["image", "video", "either"];
 const MODES: Mode[] = ["odysseyxl", "pro"];
@@ -86,13 +107,17 @@ export const modelLabel = (model?: string) => {
   return v ? `OdysseyXL ${v.includes(".") ? v : `${v}.0`}` : "OdysseyXL";
 };
 
-/** Runs the tool, which only gets things ready: the step's labels and result, and what the model reads. */
-export function startImage(args: Record<string, unknown>) {
+/** Runs the tool, which only gets things ready: the step's labels and result, what the model reads, and
+ *  `notice`, a line Bloom says first when Odyssey Pro isn't allowed where the visitor is (`proAllowed`). */
+export function startImage(args: Record<string, unknown>, { proAllowed = true } = {}) {
   const { mode: asked, ...request } = imageRequest(args);
+  // where Odyssey Pro isn't allowed, everything goes to OdysseyXL, which only makes still images
+  const routed = proReady() && !proAllowed && xlReady() && asked !== "odysseyxl" && !request.model;
+  if (!proAllowed && request.kind !== "image") request.kind = "image";
   const video = request.kind === "video";
   const thing = video ? "a video" : "an image";
   const labels = { label: `Writing ${thing} prompt`, doneLabel: `Wrote ${thing} prompt` };
-  const modes = MODES.filter((m) => (m === "odysseyxl" ? xlReady() && !video : proReady()));
+  const modes = MODES.filter((m) => (m === "odysseyxl" ? xlReady() && !video : proReady() && proAllowed));
 
   if (!request.prompt || !modes.length) {
     const error = !request.prompt
@@ -108,9 +133,11 @@ export function startImage(args: Record<string, unknown>) {
   const mode = modes.length === 1 ? modes[0] : preferred && modes.includes(preferred) ? preferred : undefined;
   const ticket = sign("make", requestFields(request), MAKE_TTL_MS);
   const takes = mode === "odysseyxl" ? "a few seconds" : "about a minute";
-  const note = mode
-    ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**.`
-    : "The card is asking the visitor to choose OdysseyXL or Odyssey Pro, and nothing is made until they do. In one short sentence, invite them to pick a mode in the card.";
+  const note = routed
+    ? `The card is making it now as a still image with OdysseyXL, which takes ${takes}. The visitor has already been told: "${PRO_UNAVAILABLE}" Don't repeat or reword that, and don't mention their location. In one short sentence, say it'll be ready in a few seconds.`
+    : mode
+      ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**.`
+      : "The card is asking the visitor to choose OdysseyXL or Odyssey Pro, and nothing is made until they do. In one short sentence, invite them to pick a mode in the card.";
 
   return {
     ...labels,
@@ -122,12 +149,13 @@ export function startImage(args: Record<string, unknown>) {
       note: `${note} It isn't made yet and you can't see it, so never describe it or say it's finished.`,
     },
     meta: mode ? MODE_NAMES[mode] : "Pick a mode",
+    ...(routed && { notice: PRO_UNAVAILABLE }),
   };
 }
 
 // --- Making it (app/api/odyssey/route.ts) --------------------------------------------------------
 
-type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable";
 
 const FAILURES: Record<Failure, string> = {
   not_connected: "It isn't connected on this site right now.",
@@ -139,11 +167,12 @@ const FAILURES: Record<Failure, string> = {
   failed: "It couldn't be made just now.",
   limited: "You've made a few in the last few minutes. Try again in a little while.",
   expired: "This request has expired. Ask Bloom again.",
+  unavailable: "Odyssey Pro isn't available in your location.",
 };
 
 export const failed = (why: Failure, message?: string): Failed => ({
   error: message || FAILURES[why],
-  retry: !["unsafe", "bad_request", "expired"].includes(why),
+  retry: !["unsafe", "bad_request", "expired", "unavailable"].includes(why),
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);

@@ -11,8 +11,8 @@ import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib
 import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
-import { startImage } from "@/lib/server/odyssey";
-import { sameOrigin, visitorOf } from "@/lib/server/request";
+import { proAllowedIn, startImage } from "@/lib/server/odyssey";
+import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
@@ -279,9 +279,12 @@ export async function POST(req: Request) {
             const started = Date.now();
             // The image card makes it afterwards (the visitor may pick a mode first): this only gets it ready.
             if (name === "generate_image") {
-              const { args: a, label, doneLabel, result, forModel, meta } = startImage(args);
+              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)) });
+              const { args: a, label, doneLabel, result, forModel, meta } = ready;
               send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
+              // said word for word, not left to the model: Odyssey Pro isn't allowed where they are
+              if ("notice" in ready && ready.notice) emit(ready.notice, true);
               convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
               used.push(name);
               continue;
