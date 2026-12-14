@@ -253,6 +253,7 @@ function Gallery({ name, slides }: { name: string; slides: Slide[] }) {
                   loading={i <= 1 ? "eager" : "lazy"}
                   draggable={false}
                   className={cn("size-full select-none", s.fit === "contain" ? "object-contain" : "object-cover")}
+                  style={s.position ? { objectPosition: s.position } : undefined}
                 />
                 {s.caption && (
                   <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pt-10 pb-3.5 text-[13px] text-white/90">

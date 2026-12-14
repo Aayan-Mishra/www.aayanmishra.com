@@ -17,6 +17,9 @@ export type GalleryImage = {
   alt: string;
   /** "contain" for pictures that would lose too much to cropping, like wide banners */
   fit?: "contain";
+  /** which part of a cropped picture to keep, as a CSS object-position, e.g. "top" when the subject's head
+   *  is near the top edge; the popup's frame is wider than most pictures, so cover-cropping trims top and bottom */
+  position?: string;
 };
 
 /** a short launch video, shown first in the popup; its poster is the video's best frame */
@@ -104,9 +107,9 @@ export const projectDetails: Record<string, ProjectDetails> = {
       { name: "Python", role: "Language" },
     ],
     gallery: [
-      { src: "/images/projects/odyssey-pro/cowboy.webp", alt: "A cowboy swinging a lasso on a galloping horse, made with Odyssey Pro" },
+      { src: "/images/projects/odyssey-pro/cowboy.webp", alt: "A cowboy swinging a lasso on a galloping horse, made with Odyssey Pro", position: "top" },
       { src: "/images/projects/odyssey-pro/village.webp", alt: "A coastal village with cherry blossom and wooden boats at sunrise, made with Odyssey Pro" },
-      { src: "/images/projects/odyssey-pro/wolf.webp", alt: "A grey wolf on a snowy mountain ridge, made with Odyssey Pro" },
+      { src: "/images/projects/odyssey-pro/wolf.webp", alt: "A grey wolf on a snowy mountain ridge, made with Odyssey Pro", position: "50% 10%" },
       { src: "/images/projects/odyssey-pro/field.webp", alt: "A woman in a white dress in a grass field at sunset, made with Odyssey Pro", fit: "contain" },
       { src: "/images/projects/odyssey-pro/mountains.webp", alt: "Snowy peaks catching the last light under cloud, made with Odyssey Pro", fit: "contain" },
     ],
