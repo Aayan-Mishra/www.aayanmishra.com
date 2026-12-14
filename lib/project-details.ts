@@ -85,6 +85,7 @@ export const projectDetails: Record<string, ProjectDetails> = {
   },
 
   "odyssey-pro": {
+    video: video("odyssey-pro"),
     bloom:
       "Odyssey Pro is Aayan's agentic multimodal generation system, in alpha. Give it a short request and it plans the piece, writes its own detailed prompt, chooses between a still image and a five-second video with sound, and makes it. It runs state-of-the-art models on one shared GPU by using quantised builds and loading only what each step needs.",
     purpose:
