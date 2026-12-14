@@ -15,7 +15,8 @@ import { ThemeToggle, ease } from "./ui/primitives";
 /** `initialProject` opens that project's popup on arrival (from /projects/[slug]). */
 export function AppShell({ initialProject }: { initialProject?: string } = {}) {
   const chat = useChat();
-  const [mode, setMode] = useState<Mode>("default");
+  // Visitors land on the Regular page; Bloom is a click away (and opens itself when they ask it something)
+  const [mode, setMode] = useState<Mode>("regular");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<SectionId>("about");
