@@ -21,7 +21,7 @@ export type Mode = "odysseyxl" | "pro";
 export type ImageRequest = { prompt: string; aspect?: Aspect; kind: Kind; model?: string };
 
 /** What a generate_image step sends the browser. `mode` is set when there's nothing to choose. */
-export type ImageStep = { request: ImageRequest; modes: Mode[]; mode?: Mode; ticket: string } | { error: string };
+export type ImageStep = { request: ImageRequest; modes: Mode[]; mode?: Mode; ticket: string } | { error: string; resting?: string };
 
 /** One thing Odyssey Pro checked in what it made (for a video, in its opening frame). */
 export type Check = { item: string; ok: boolean; note: string; fixed: boolean };
@@ -47,7 +47,8 @@ export type Made = {
 };
 
 /** Something that went wrong, as the card shows it: `retry` offers "Try again". */
-export type Failed = { error: string; retry: boolean };
+/** `resting` says when GPU time is back, if that's why: the card shows its sleeping computer. */
+export type Failed = { error: string; retry: boolean; resting?: string };
 
 /** Where an Odyssey Pro job is, as the card shows it. */
 export type ProStatus =
@@ -168,7 +169,8 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
         : video
         ? "Videos need Odyssey Pro, which isn't connected on this site, so nothing was made. Say you can only make still images here."
         : "Image making isn't connected on this site right now, so nothing was made.";
-    return { ...labels, args: request, result: { error } as ImageStep, forModel: { error }, meta: "Couldn't start" };
+    const result: ImageStep = { error, ...(resting && request.prompt && { resting: budget.back }) };
+    return { ...labels, args: request, result, forModel: { error }, meta: resting ? "Out of GPU time" : "Couldn't start" };
   }
 
   // naming an OdysseyXL version means OdysseyXL
@@ -214,8 +216,9 @@ const FAILURES: Record<Failure, string> = {
   resting: "It has used today's GPU time. Try again tomorrow.",
 };
 
-export const failed = (why: Failure, message?: string): Failed => ({
+export const failed = (why: Failure, message?: string, resting?: string): Failed => ({
   error: message || FAILURES[why],
+  ...(why === "resting" && resting && { resting }),
   retry: !["unsafe", "bad_request", "expired", "unavailable", "resting"].includes(why),
 });
 

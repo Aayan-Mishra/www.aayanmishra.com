@@ -25,7 +25,7 @@ export type Job =
       fixing?: string[];
     }
   | { phase: "done"; made: Made }
-  | { phase: "error"; mode: Mode; error: string; retry: boolean };
+  | { phase: "error"; mode: Mode; error: string; retry: boolean; resting?: string };
 
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
@@ -87,6 +87,8 @@ function fail(id: string, mode: Mode, out: Record<string, unknown>) {
     mode,
     error: typeof out.error === "string" ? out.error : "It couldn't be made just now.",
     retry: out.retry !== false,
+    // out of GPU time for today: when it's back, and the card goes to sleep
+    ...(typeof out.resting === "string" && { resting: out.resting.slice(0, 40) }),
   });
 }
 

@@ -10,6 +10,7 @@ import { ease } from "../ui/primitives";
 import { paintNoise } from "../ui/term-art";
 import { useProjectOpener } from "../project-modal";
 import { clearJob, getJob, make, subscribeJobs, type Job } from "./image-store";
+import { SleepingCard, SleepingComputer } from "./sleeping-computer";
 
 const RATIOS: Record<Aspect, number> = { square: 1, portrait: 832 / 1216, landscape: 1216 / 832 };
 const VIDEO_RATIOS: Record<Aspect, number> = { square: 1, portrait: 480 / 864, landscape: 864 / 480 };
@@ -77,8 +78,13 @@ export function ImageCard({ step }: { step: Step }) {
     if (r?.mode && !getJob(step.id)) void make(step.id, r.mode, r.request, r.ticket);
   }, [r, step.id]);
 
+  // out of GPU time before anything could start: the computer's already asleep
+  const resting = step.status === "done" && !r ? (step.result as { resting?: unknown } | null)?.resting : undefined;
+  if (typeof resting === "string") return <SleepingCard back={resting} />;
   if (!r) return null; // still getting ready, or it couldn't start (Bloom says why)
 
+  // ran out while it was being asked for: the card goes to sleep
+  const asleep = job?.phase === "error" ? job.resting : undefined;
   const choosing = !job && !r.mode;
   const made = job?.phase === "done" ? job.made : null;
   const making = job?.phase === "making" ? job : null;
@@ -92,10 +98,20 @@ export function ImageCard({ step }: { step: Step }) {
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.45, ease }}
       className="w-full overflow-hidden rounded-2xl border border-border bg-surface"
-      style={{ maxWidth: choosing ? 480 : ratio < 1 ? 320 : ratio > 1 ? 480 : 400 }}
+      style={{ maxWidth: asleep ? 400 : choosing ? 480 : ratio < 1 ? 320 : ratio > 1 ? 480 : 400 }}
     >
       <AnimatePresence mode="wait" initial={false}>
-        {choosing ? (
+        {asleep ? (
+          <motion.div
+            key="asleep"
+            initial={still ? false : { opacity: 0, filter: "blur(6px)" }}
+            animate={{ opacity: 1, filter: "blur(0px)" }}
+            transition={{ duration: 0.4, ease }}
+            aria-label="Out of GPU time for today"
+          >
+            <SleepingComputer back={asleep} />
+          </motion.div>
+        ) : choosing ? (
           <Picker key="picker" r={r} still={!!still} onPick={(mode) => void make(step.id, mode, r.request, r.ticket)} />
         ) : (
           <Frame key="frame" id={step.id} r={r} job={job} ratio={ratio} still={!!still} />

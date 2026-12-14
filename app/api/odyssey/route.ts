@@ -37,7 +37,10 @@ export async function POST(req: Request) {
       if (!request) return json(failed("expired"), 403);
       if (body.action === "xl") {
         if (!xlReady() || request.kind === "video") return json(failed("not_connected"));
-        if (!(await visitorsMay(COST.xl))) return json(failed("resting", `OdysseyXL has used today's GPU time. It's back ${await backIn()}.`));
+        if (!(await visitorsMay(COST.xl))) {
+          const back = await backIn();
+          return json(failed("resting", `OdysseyXL has used today's GPU time. It's back ${back}.`, back));
+        }
         if (!allowImage(visitor)) return json(failed("limited"), 429);
         const made = await makeXL(request, req.signal);
         if ("made" in made) started(COST.xl);
@@ -48,7 +51,10 @@ export async function POST(req: Request) {
       if (!proAllowedIn(countryOf(req))) return json(failed("unavailable"), 403);
       // Odyssey Pro decides "either" itself, so count it as the dearer video
       const cost = request.kind === "image" ? COST.proImage : COST.proVideo;
-      if (!(await visitorsMay(cost))) return json(failed("resting", `Odyssey Pro has used today's GPU time. It's back ${await backIn()}.`));
+      if (!(await visitorsMay(cost))) {
+        const back = await backIn();
+        return json(failed("resting", `Odyssey Pro has used today's GPU time. It's back ${back}.`, back));
+      }
       if (!allowPro(visitor)) return json(failed("limited"), 429);
       const job = await startPro(request, req.signal);
       if ("job" in job) started(cost);
