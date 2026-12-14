@@ -106,10 +106,11 @@ VIDEO_STEPS = 8  # Unsloth's sample clip used 8; MiniMax suggests 20 for the bes
 # ZeroGPU sizes and time limits. `large` is half an RTX Pro 6000 (48 GB); `xlarge` is all of it
 # (96 GB) and uses the daily allowance twice as fast. Each step's models: Qwen4 16 GB; image 36 GB
 # (H3-Image 17.6 + text encoder 18.2); video 41 GB plus the clip's working memory.
-# Measured on the Space: loading Qwen4 takes about 51 s and writing the plan 3 s; H3-Image draws in about
-# 10 s, model loading included.
+# Measured on the Space: loading Qwen4 takes about 51 s and writing the plan 3 s; H3-Image draws in 10 to
+# 24 s, model loading included (slower when its files aren't already in memory). Only time used counts
+# against the allowance, so the limits leave room.
 PLAN_GPU = {"size": "large", "duration": 90}
-IMAGE_GPU = {"size": "large", "duration": 30}
+IMAGE_GPU = {"size": "large", "duration": 45}
 # A five-second clip took 41 s on the full GPU, model loading included. Its models and working memory
 # come to about 43 GB, too close to half a GPU's 48 GB, which would also be half as fast.
 VIDEO_GPU = {"size": "xlarge", "duration": 90}

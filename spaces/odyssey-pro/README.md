@@ -59,7 +59,7 @@ Measured on ZeroGPU (RTX Pro 6000 Blackwell):
 | Step | Time |
 |---|---|
 | Planning with Qwen4 | about 7 s, or 55 s when its 16 GB isn't already in memory |
-| An image with MiniMax-H3-Image (1216×832, 6 steps) | about 10 s |
+| An image with MiniMax-H3-Image (1216×832, 6 steps) | 10 to 24 s |
 | A five-second video with sound with MiniMax-H3 (864×480, 8 steps) | about 41 s |
 
 ## Setting it up
