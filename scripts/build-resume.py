@@ -99,7 +99,10 @@ def entry(line: str, width: float, split=0.8, size=None):
     e, d = S["entry"], S["date"]
     if size:
         e, d = ParagraphStyle("e", parent=e, fontSize=size), ParagraphStyle("d", parent=d, fontSize=size)
-    t = Table([[Paragraph(text, e), Paragraph(inline(date), d)]], colWidths=[width * split, width * (1 - split)])
+    # The date column is at most (1 - split) of the width, and no wider than its date needs, so a short
+    # date ("In progress") leaves a long title room to stay on one line.
+    date_w = min(width * (1 - split), pdfmetrics.stringWidth(date, d.fontName, d.fontSize) + 12)
+    t = Table([[Paragraph(text, e), Paragraph(inline(date), d)]], colWidths=[width - date_w, date_w])
     t.setStyle(TableStyle(NO_PADDING))
     return t
 

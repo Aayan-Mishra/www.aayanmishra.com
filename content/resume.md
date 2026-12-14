@@ -4,12 +4,12 @@ Sydney, Australia · [me@aayanmishra.com](mailto:me@aayanmishra.com) · +61 467 
 [aayanmishra.com](https://aayanmishra.com) · [linkedin.com/in/mishraayan](https://www.linkedin.com/in/mishraayan/) · [github.com/Aayan-Mishra](https://github.com/Aayan-Mishra) · [huggingface.co/Spestly](https://huggingface.co/Spestly)
 
 ## Summary
-Student developer and machine learning researcher in Sydney. Builds and fine-tunes language and image models (Athena, OdysseyXL), contributes to open multilingual research with Cohere Labs, and worked as a paid software developer at Steam Explorers. Experienced in training and fine-tuning (SFT, LoRA, RLHF), evaluation, and shipping full-stack AI products.
+Student developer and machine learning researcher in Sydney. Builds language, image and video models and systems (Athena, OdysseyXL, Odyssey Pro), contributes to multilingual research with Cohere Labs, and has developed software for Steam Explorers and Hometown Pharmacy. Skilled in fine-tuning (SFT, LoRA, RLHF), evaluation and full-stack AI.
 
 ## Experience
 ### Open Science Research Engineer, Cohere Labs | May 2025 – Present
 _Volunteer · Open Science program · Remote_
-- Contributed to Global MMLU Lite, a multilingual LLM benchmark, focusing on English-to-Odia translation: audited items that didn't translate cleanly and built scalable translation pipelines.
+- Audited English-to-Odia items for Global MMLU Lite, a multilingual LLM benchmark, and built translation pipelines.
 - Researched multilingual preference reward models, adapting DPO, PPO and GRPO for native-language alignment.
 - Designed an evaluation interface in Streamlit for comparing model outputs across languages and reasoning chains.
 
@@ -17,21 +17,25 @@ _Volunteer · Open Science program · Remote_
 _Paid · Sydney_
 - Helped develop and maintain the Steam Explorers website and platform, building and refining features.
 - Managed and serviced the computers used in their programs, diagnosing and resolving hardware and software issues.
-- Worked with minimal supervision, taking ownership of development and maintenance tasks through to completion.
+
+### Software Developer, Hometown Pharmacy | Dec 2025
+- Built the pharmacy's intranet in a month: stock management and inventory tracking, plus its website and admin portal.
 
 ## Projects
 ### [Athena](https://huggingface.co/collections/Spestly/athena-project-681857404c4a58f02fb32ad9), large language model | Jan 2025 – Present
-- Fine-tuned an instruction-following transformer for reasoning, alignment and agentic behaviour, built on Qwen 2.5 and DeepSeek-R1 distills, with Transformers, Unsloth and PEFT.
+- Fine-tuned Qwen 2.5 and DeepSeek-R1 distills for reasoning, alignment and agentic use, with Unsloth and PEFT.
 - Used SFT, RLHF and preference modelling for multi-step tasks, and built tools to evaluate alignment.
 
 ### [OdysseyXL](https://github.com/Aayan-Mishra/OdysseyXL/tree/main), image generation | Nov 2023 – Present
 - Led a family of Stable Diffusion XL fine-tunes focused on photorealism, prompt control and stylistic range.
 - Curated anatomy, environment and texture datasets, and trained with LoRA and DreamBooth.
 
+### [Odyssey Pro](https://huggingface.co/spaces/aayanmishra-ml/Odyssey-Pro), agentic multimodal generation system | Dec 2026 – Present
+- Qwen4 plans each request; MiniMax H3 makes an image or 5-second video with sound, from GGUFs on ZeroGPU.
+
 ### [Maverick Search](https://github.com/Aayan-Mishra/Maverick-Search), AI search engine: an open-source Perplexity alternative on Ollama | Apr 2025 – Present
 
-### [Victor Academy](https://victor.aayanmishra.com/), education platform | Aug 2025 – Present
-- An AI-powered learning platform from high school to university, built on Vertex AI and Anthropic's models.
+### [Victor Academy](https://victor.aayanmishra.com/), education platform: AI-powered learning built on Vertex AI and Claude | Aug 2025 – Present
 
 ### [Senna](https://senna.aayanmishra.com/), computer vision: a compact YOLOv11 model that detects Formula 1 cars | Jun 2025 – Present
 
@@ -47,8 +51,7 @@ _Paid · Sydney_
 
 ## Skills
 **Machine learning:** PyTorch, TensorFlow, Keras, scikit-learn, Transformers, Diffusers, PEFT, Unsloth
-**Languages & data:** Python, C, NumPy, Pandas, Jupyter
-**AI platforms:** OpenAI, Anthropic, Vertex AI
+**Languages & data:** Python, C, NumPy, Pandas, Jupyter · **AI platforms:** OpenAI, Anthropic, Vertex AI
 **Cloud & infrastructure:** Docker, Google Cloud, AWS, Azure, Vercel, Supabase, Cloudflare
 
 ## Courses & Certificates
@@ -60,5 +63,6 @@ _Paid · Sydney_
 ### Python Developer, Sololearn | 2024 – 2025
 
 ## Events & Awards
+### Bronze Award, The Duke of Edinburgh's International Award | 2026
 ### AI Engineer Code Summit, New York: invited attendee | Nov 2025
 ### Illumination League STEM Challenges, helped the school team win 2 of 5 challenges |
