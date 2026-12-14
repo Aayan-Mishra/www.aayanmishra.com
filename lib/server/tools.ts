@@ -9,8 +9,7 @@ import { searchBlog } from "./blog-search";
 import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
-import { fractalReady, PROTEINS } from "./fractal";
-import { odysseyReady } from "./odyssey";
+import { odysseyReady, proReady, xlReady } from "./odyssey";
 
 type Json = Record<string, unknown>;
 
@@ -227,48 +226,48 @@ const TOOLS: Record<string, ToolDef> = {
   },
 };
 
-/** generate_image runs asynchronously, so app/api/chat/route.ts handles it rather than runTool.
- *  It's only offered when the OdysseyXL Space is connected. */
-const GENERATE_IMAGE = {
-  description:
-    "Make an image with OdysseyXL, Aayan's own image model (an SDXL fine-tune for photorealism), when the visitor asks for a picture. Takes a few seconds.",
-  parameters: {
-    type: "object",
-    properties: {
-      prompt: {
-        type: "string",
-        description:
-          "What to draw, in English, under 60 words: the subject, setting, lighting and style. Keep everything the visitor asked for and add photographic detail.",
+/** generate_image only gets things ready (the card makes it), so app/api/chat/route.ts handles it
+ *  rather than runTool. It's offered when OdysseyXL or Odyssey Pro is connected, with the options
+ *  that fit what's connected. */
+function generateImageSchema() {
+  const xl = xlReady();
+  const pro = proReady();
+  const modes = [xl && "OdysseyXL (Aayan's SDXL fine-tune for photoreal images, a few seconds)", pro && "Odyssey Pro (his agentic multimodal generation system, in alpha: it plans the request and makes an image, or a five-second video with sound)"].filter(Boolean);
+  return {
+    description: `Make ${pro ? "an image or a short video" : "an image"} for the visitor with Aayan's own models: ${modes.join(", or ")}.${xl && pro ? " The card lets the visitor choose between them." : ""} It returns straight away; the card makes it.`,
+    parameters: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description:
+            "What to make, in English, under 60 words: the subject, setting, lighting and style. Keep everything the visitor asked for and add visual detail.",
+        },
+        aspect: { type: "string", enum: ["square", "portrait", "landscape"] },
+        ...(pro && {
+          kind: {
+            type: "string",
+            enum: ["image", "video", "either"],
+            description: "image when they asked for a picture, video when they asked for a video, clip or animation, either when they didn't say.",
+          },
+        }),
+        ...(xl && {
+          model: { type: "string", description: 'Only if the visitor names an OdysseyXL version, e.g. "2.0". Leave it out otherwise.' },
+        }),
+        ...(xl &&
+          pro && {
+            mode: {
+              type: "string",
+              enum: ["odysseyxl", "pro"],
+              description: "Only if the visitor names OdysseyXL or Odyssey Pro. Leave it out otherwise, so they can choose in the card.",
+            },
+          }),
       },
-      aspect: { type: "string", enum: ["square", "portrait", "landscape"] },
-      model: { type: "string", description: 'Only if the visitor names an OdysseyXL version, e.g. "2.0". Leave it out otherwise.' },
+      required: ["prompt"],
+      additionalProperties: false,
     },
-    required: ["prompt"],
-    additionalProperties: false,
-  },
-};
-
-/** fold_protein runs asynchronously too, so app/api/chat/route.ts handles it. */
-const FOLD_PROTEIN = {
-  description:
-    "Predict a protein's 3D backbone with FRACTAL, Aayan's own protein structure predictor, when the visitor asks to fold a protein, see a structure or try FRACTAL. Takes a few seconds.",
-  parameters: {
-    type: "object",
-    properties: {
-      example: {
-        type: "string",
-        enum: PROTEINS.map((p) => p.id),
-        description: "One of FRACTAL's example proteins. Use this unless the visitor pasted a sequence.",
-      },
-      sequence: {
-        type: "string",
-        description: "Only a sequence the visitor pasted in their message, copied exactly. Never write one from memory.",
-      },
-      name: { type: "string", description: "What the visitor called a pasted protein, if they named it." },
-    },
-    additionalProperties: false,
-  },
-};
+  };
+}
 
 const schemas = Object.entries(TOOLS).map(([name, t]) => ({
   type: "function" as const,
@@ -278,8 +277,7 @@ const schemas = Object.entries(TOOLS).map(([name, t]) => ({
 /** Tool list in the OpenAI-compatible format Groq expects (checked per request, as it depends on settings). */
 export const toolSchemas = () => [
   ...schemas,
-  ...(odysseyReady() ? [{ type: "function" as const, function: { name: "generate_image", ...GENERATE_IMAGE } }] : []),
-  ...(fractalReady() ? [{ type: "function" as const, function: { name: "fold_protein", ...FOLD_PROTEIN } }] : []),
+  ...(odysseyReady() ? [{ type: "function" as const, function: { name: "generate_image", ...generateImageSchema() } }] : []),
 ];
 
 
@@ -308,7 +306,6 @@ const FOLLOW_UPS: Record<string, string[]> = {
   search_blog: ["What else has he written?", "What projects has he built?", "How can I contact him?"],
   run_stallion: ["How was Stallion trained?", "What is Senna?", "What other projects has he built?"],
   generate_image: ["How was OdysseyXL trained?", "Compare OdysseyXL with FLUX", "What other projects has he built?"],
-  fold_protein: ["How was FRACTAL trained?", "How does FRACTAL compare with AlphaFold?", "What other projects has he built?"],
 };
 
 export function followUpsFor(toolNames: string[]) {

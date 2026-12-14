@@ -102,7 +102,7 @@ export function ToolSteps({
 }
 
 /** Keeps a long value (an image's data URL) from filling the step's details. */
-// Big results (an image, a protein's coordinates) are cut down to a preview here.
+// Big results (an image's data URL, long lists) are cut down to a preview here.
 const shorten = (_: string, v: unknown) =>
   typeof v === "string" && v.length > 200
     ? `${v.slice(0, 48)}… (${Math.max(1, Math.round(v.length / 1024))} KB)`

@@ -1,0 +1,8 @@
+# Gradio comes from sdk_version in README.md, and the Space provides `spaces` and `huggingface_hub`.
+# The three big models run in llama.cpp and stable-diffusion.cpp, which app.py downloads as prebuilt
+# CUDA programs. torch (left to ZeroGPU's own version) and transformers are only for the small
+# safety check, which runs on the CPU.
+torch
+transformers==5.27.1
+safetensors>=0.8
+Pillow

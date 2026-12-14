@@ -81,6 +81,8 @@ const skipUntil = new Map<ProviderId, number>();
 type StreamOptions = {
   messages: ChatMessage[];
   tools?: unknown[];
+  /** the model must call one of the tools this time, rather than answer in text */
+  requireTool?: boolean;
   signal?: AbortSignal;
   /** the conversation id; Cloudflare uses it to keep prompt caching warm */
   sessionId?: string;
@@ -120,11 +122,11 @@ export async function streamCompletion(opts: StreamOptions) {
 }
 
 /** Sends the request; resolves with a streaming response or throws LlmError. */
-async function open(p: Provider, { messages, tools, signal, sessionId }: StreamOptions, hasFallback: boolean) {
+async function open(p: Provider, { messages, tools, requireTool, signal, sessionId }: StreamOptions, hasFallback: boolean) {
   const body = JSON.stringify({
     model: p.model,
     messages,
-    ...(tools?.length ? { tools, tool_choice: "auto", parallel_tool_calls: true } : {}),
+    ...(tools?.length ? { tools, tool_choice: requireTool ? "required" : "auto", parallel_tool_calls: true } : {}),
     stream: true,
     temperature: 0.7,
     top_p: 0.8,

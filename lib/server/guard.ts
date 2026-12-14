@@ -30,12 +30,16 @@ const IMAGE_LIMITS = [
 ];
 const imageHits = new Map<string, number[]>();
 
-// Proteins folded with FRACTAL: a second of GPU time each, then a few seconds of CPU.
-const FOLD_LIMITS = [
-  { windowMs: 60_000, max: 3 },
-  { windowMs: 60 * 60_000, max: 15 },
+// Odyssey Pro jobs: a minute of GPU for an image, several of the biggest size for a video.
+const PRO_LIMITS = [
+  { windowMs: 60_000, max: 1 },
+  { windowMs: 60 * 60_000, max: 4 },
 ];
-const foldHits = new Map<string, number[]>();
+const proHits = new Map<string, number[]>();
+
+// Checks on a running job, every few seconds while it works: free for the GPU, but each is a request.
+const POLL_LIMITS = [{ windowMs: 60_000, max: 40 }];
+const pollHits = new Map<string, number[]>();
 
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
@@ -66,5 +70,8 @@ export const allowPhoto = (visitor: string) => check(photoHits, PHOTO_LIMITS, vi
 /** True if this visitor may have another image made now. */
 export const allowImage = (visitor: string) => check(imageHits, IMAGE_LIMITS, visitor);
 
-/** True if this visitor may fold another protein now. */
-export const allowFold = (visitor: string) => check(foldHits, FOLD_LIMITS, visitor);
+/** True if this visitor may start another Odyssey Pro job now. */
+export const allowPro = (visitor: string) => check(proHits, PRO_LIMITS, visitor);
+
+/** True if this visitor may check on a job again now. */
+export const allowPoll = (visitor: string) => check(pollHits, POLL_LIMITS, visitor);

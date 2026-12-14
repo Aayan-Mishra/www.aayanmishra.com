@@ -29,15 +29,19 @@ export const STALLION = {
 // Hugging Face ZeroGPU Space (spaces/odysseyxl). ODYSSEY_SPACE_URL turns it on, e.g.
 // https://aayanmishra-ml-odysseyxl.hf.space; HF_TOKEN makes its GPU time count against that account.
 export const ODYSSEY = {
-  /** a queue and the image itself can take a while, but the whole answer has to fit in the chat
-   *  route's 60 seconds (Vercel Hobby's limit), with time left for Bloom's reply */
-  timeoutMs: 42_000,
+  /** an image is one request to app/api/odyssey, inside that route's 60 seconds (Vercel Hobby's limit) */
+  timeoutMs: 55_000,
 } as const;
 
-// FRACTAL, Aayan's protein structure predictor, for "fold ubiquitin" or a pasted sequence
-// (lib/server/fractal.ts). It runs in a Hugging Face ZeroGPU Space (spaces/fractal); FRACTAL_SPACE_URL
-// turns it on, and HF_TOKEN (shared with OdysseyXL) makes its GPU time count against that account.
-export const FRACTAL = {
-  /** a fold takes a few seconds, plus any wait for a GPU; kept inside the chat route's 60 seconds */
-  timeoutMs: 40_000,
+// Odyssey Pro (alpha), the other mode visitors can pick in the image card (lib/server/odyssey.ts):
+// Qwen4 plans an image or a short video and MiniMax H3 makes it, in a Hugging Face ZeroGPU Space
+// (spaces/odyssey-pro). ODYSSEY_PRO_SPACE_URL turns it on; it uses HF_TOKEN too. A video takes
+// minutes, so the Space runs each one as a job, and the card checks on it every few seconds.
+export const ODYSSEY_PRO = {
+  /** starting a job only queues it, unless the Space has to wake up first */
+  startTimeoutMs: 25_000,
+  /** each check on a job: the Space answers from memory */
+  pollTimeoutMs: 25_000,
+  /** how long a job can be checked on; the Space keeps it for 30 minutes */
+  jobTtlMs: 30 * 60_000,
 } as const;

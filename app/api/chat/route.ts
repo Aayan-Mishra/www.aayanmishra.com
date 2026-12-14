@@ -8,17 +8,17 @@
 import { IMAGE_DATA_URL, LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
 import { RESPECT_WARNING, type EndReason } from "@/lib/safety";
 import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib/server/llm";
-import { allow, allowFold, allowImage, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
+import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
-import { foldArgs, foldProtein, proteinLabel } from "@/lib/server/fractal";
-import { generateImage, imageArgs, modelLabel } from "@/lib/server/odyssey";
+import { startImage } from "@/lib/server/odyssey";
+import { sameOrigin, visitorOf } from "@/lib/server/request";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
 
-// The most Vercel's Hobby plan allows: room for a short wait when Groq rate-limits, or for OdysseyXL
-// to make an image (lib/ai-config.ts keeps that inside this).
+// The most Vercel's Hobby plan allows: room for a short wait when Groq rate-limits. (Images are made
+// by the card afterwards, through app/api/odyssey.)
 export const maxDuration = 60;
 
 const MAX_ROUNDS = 4;
@@ -43,24 +43,6 @@ const MAX_ASSISTANT_CHARS = 2000;
 const MAX_BODY_BYTES = 64_000;
 // a photo for Stallion can add this much on top
 const MAX_PHOTO_BODY_BYTES = MAX_BODY_BYTES + LIMITS.imageChars;
-
-/** Only this site's own pages may use the chat: a browser always says which page a request came
- *  from (Origin), so another website can't spend this site's AI allowance through its visitors. */
-function sameOrigin(req: Request) {
-  const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (origin) {
-    try {
-      return new URL(origin).host === host;
-    } catch {
-      return false;
-    }
-  }
-  // no Origin header: allow only if the browser marks it as coming from this site, or it's
-  // not a browser at all (curl and the like can't be stopped this way; the rate limit covers them)
-  const site = req.headers.get("sec-fetch-site");
-  return !site || site === "same-origin";
-}
 
 function parseBody(raw: unknown): ChatRequest | null {
   if (!raw || typeof raw !== "object") return null;
@@ -135,7 +117,7 @@ export async function POST(req: Request) {
   const saved = !body.live && !body.image && body.messages.length === 1 ? savedAnswer(body.messages[0].content) : null;
   if (saved) return new Response(replaySaved(saved), { headers: NDJSON_HEADERS });
 
-  const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
+  const visitor = visitorOf(req);
   if (!allow(visitor)) return errorJson(429, "You're sending messages quickly. Give it a minute and try again.");
   if (body.image && !allowPhoto(visitor)) return errorJson(429, "You've sent a lot of photos. Give it a few minutes and try again.");
 
@@ -211,6 +193,8 @@ export async function POST(req: Request) {
             streamCompletion({
               messages: convo,
               tools: withTools ? toolSchemas() : undefined,
+              // asked again because it described a card it never made: this time it has to call the tool
+              requireTool: withTools && nudged && !used.length,
               signal: req.signal,
               sessionId: conversationId,
               onText: (delta) => {
@@ -293,25 +277,10 @@ export async function POST(req: Request) {
             seenCalls.add(key);
             fresh++;
             const started = Date.now();
-            // Making an image takes seconds, so the step shows while it runs (other tools are instant).
+            // The image card makes it afterwards (the visitor may pick a mode first): this only gets it ready.
             if (name === "generate_image") {
-              const a = imageArgs(args);
-              const label = modelLabel(a.model);
-              send({ type: "tool_start", id: call.id, name, args: a, label: `Making an image with ${label}`, doneLabel: `Made an image with ${label}` });
-              const { result, forModel, meta } = await generateImage(a, req.signal, allowImage(visitor));
-              send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
-              convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
-              used.push(name);
-              continue;
-            }
-            // Folding takes a few seconds as well. Only a sequence from the visitor's own latest
-            // message (or one of FRACTAL's examples) is folded.
-            if (name === "fold_protein") {
-              const a = foldArgs(args, messages.at(-1)?.content ?? "");
-              const label = proteinLabel(a);
-              const shown = { ...("sequence" in a && { sequence: a.sequence }), ...(a.name && { name: a.name }) };
-              send({ type: "tool_start", id: call.id, name, args: shown, label: `Folding ${label} with FRACTAL`, doneLabel: `Folded ${label} with FRACTAL` });
-              const { result, forModel, meta } = await foldProtein(a, req.signal, () => allowFold(visitor));
+              const { args: a, label, doneLabel, result, forModel, meta } = startImage(args);
+              send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
               convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
               used.push(name);

@@ -1,83 +1,85 @@
 "use client";
 
-import { animate, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Download, Maximize2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Aspect, ImageRequest, ImageStep, Mode } from "@/lib/server/odyssey";
 import type { Step } from "@/lib/use-chat";
 import { ImageViewer } from "../ui/image-viewer";
 import { ease } from "../ui/primitives";
 import { paintNoise } from "../ui/term-art";
 import { useProjectOpener } from "../project-modal";
+import { clearJob, getJob, make, subscribeJobs, type Job } from "./image-store";
 
-const RATIOS: Record<string, number> = {
-  square: 1,
-  portrait: 832 / 1216,
-  landscape: 1216 / 832,
-};
+const RATIOS: Record<Aspect, number> = { square: 1, portrait: 832 / 1216, landscape: 1216 / 832 };
+const VIDEO_RATIOS: Record<Aspect, number> = { square: 1, portrait: 480 / 864, landscape: 864 / 480 };
 
-type Made = {
-  image: string;
-  model: string;
-  prompt: string;
-  seed: number;
-  width: number;
-  height: number;
-  seconds: number;
-};
+type Ready = Extract<ImageStep, { ticket: string }>;
 
-function made(result: unknown): Made | null {
-  const r = result as Partial<Made> | null;
-  return r &&
-    typeof r.image === "string" &&
-    /^data:image\/(webp|png|jpeg);base64,/.test(r.image)
-    ? (r as Made)
-    : null;
+function ready(result: unknown): Ready | null {
+  const r = result as Partial<Ready> | null;
+  return r && typeof r.ticket === "string" && r.request && Array.isArray(r.modes) && r.modes.length ? (r as Ready) : null;
 }
 
+const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how: string; alpha?: boolean }> = {
+  odysseyxl: {
+    name: "OdysseyXL",
+    what: () => "Photoreal image · a few seconds",
+    how: "Aayan's SDXL fine-tune",
+  },
+  pro: {
+    name: "Odyssey Pro",
+    what: (r) =>
+      r.kind === "video" ? "Video with sound · about a minute" : r.kind === "either" ? "Image or video · about a minute" : "Image · about a minute",
+    how: "Agentic multimodal generation",
+    alpha: true,
+  },
+};
+
+/** "OdysseyXL 2.0" when a version was asked for */
+const xlName = (model?: string) => {
+  const v = model?.match(/\d+(?:\.\d+)?/)?.[0];
+  return v ? `OdysseyXL ${v.includes(".") ? v : `${v}.0`}` : "OdysseyXL";
+};
+
+/** A video prompt is written in fields for the video model (the scene by shot, its sound, its music):
+ *  shown as the scene, with its sound after it. */
+function readable(prompt: string) {
+  const field = (name: string) => new RegExp(`${name}:\\s*([\\s\\S]*?)(?=\\n\\s*[a-z_]+:|$)`).exec(prompt)?.[1]?.trim();
+  const scene = field("integrated_multimodal_description");
+  if (!scene) return prompt;
+  const sound = field("overall_soundscape");
+  return [scene.replace(/\[Shot \d+\]\s*/g, ""), sound && sound !== "N/A" ? `Sound: ${sound}` : ""].filter(Boolean).join("\n");
+}
+
+const clock = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+
+const noJob = () => undefined;
+
 /**
- * An image OdysseyXL is making for the visitor. While it runs, the frame fills with the coloured
- * noise a diffusion model starts from; when it arrives, the noise clears and the picture sharpens
- * out of it, like the diffusion card in the intro.
+ * What Bloom's generate_image step asked for. If both modes are connected and the visitor didn't
+ * name one, the card first asks which to use; once they pick, the choice gives way to the frame,
+ * which fills with the coloured noise a diffusion model starts from until the picture (or video)
+ * sharpens out of it. The making itself happens in components/chat/image-store.ts.
  */
 export function ImageCard({ step }: { step: Step }) {
   const still = useReducedMotion();
-  const openProject = useProjectOpener();
-  const noise = useRef<HTMLCanvasElement>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [viewing, setViewing] = useState(false);
-  const result = made(step.result);
-  const running = step.status === "running";
-  const args = step.args as { aspect?: string; model?: string };
-  const ratio =
-    result?.width && result.height
-      ? result.width / result.height
-      : (RATIOS[args.aspect ?? ""] ?? 1);
+  const job = useSyncExternalStore(subscribeJobs, () => getJob(step.id), noJob);
+  const r = step.status === "done" ? ready(step.result) : null;
 
-  // new noise 12 times a second while it works, and a running count of seconds
+  // nothing to choose (one mode, or the visitor named it): start straight away, once
   useEffect(() => {
-    if (!running) return;
-    const canvas = noise.current;
-    const started = Date.now();
-    if (canvas) paintNoise(canvas);
-    const id = setInterval(() => {
-      if (canvas && !still) paintNoise(canvas);
-      setElapsed(Math.floor((Date.now() - started) / 1000));
-    }, 1000 / 12);
-    return () => clearInterval(id);
-  }, [running, still]);
+    if (r?.mode && !getJob(step.id)) void make(step.id, r.mode, r.request, r.ticket);
+  }, [r, step.id]);
 
-  // the noise clears as the picture arrives
-  useEffect(() => {
-    if (!result || !noise.current) return;
-    const run = animate(
-      noise.current,
-      { opacity: 0 },
-      { duration: still ? 0 : 1.2, ease: "easeOut" },
-    );
-    return () => run.stop();
-  }, [result, still]);
+  if (!r) return null; // still getting ready, or it couldn't start (Bloom says why)
 
-  if (!running && !result) return null; // stopped, or it couldn't be made (Bloom says why)
+  const choosing = !job && !r.mode;
+  const made = job?.phase === "done" ? job.made : null;
+  const making = job?.phase === "making" ? job : null;
+  const kind = made?.kind ?? making?.kind ?? (r.request.kind === "video" ? "video" : "image");
+  const aspect: Aspect = making?.aspect ?? r.request.aspect ?? (making?.mode === "pro" ? "landscape" : "square");
+  const ratio = made?.width && made.height ? made.width / made.height : (kind === "video" ? VIDEO_RATIOS : RATIOS)[aspect];
 
   return (
     <motion.figure
@@ -85,25 +87,126 @@ export function ImageCard({ step }: { step: Step }) {
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.45, ease }}
       className="w-full overflow-hidden rounded-2xl border border-border bg-surface"
-      style={{ maxWidth: ratio < 1 ? 320 : ratio > 1 ? 480 : 400 }}
+      style={{ maxWidth: choosing ? 480 : ratio < 1 ? 320 : ratio > 1 ? 480 : 400 }}
     >
+      <AnimatePresence mode="wait" initial={false}>
+        {choosing ? (
+          <Picker key="picker" r={r} still={!!still} onPick={(mode) => void make(step.id, mode, r.request, r.ticket)} />
+        ) : (
+          <Frame key="frame" id={step.id} r={r} job={job} ratio={ratio} still={!!still} />
+        )}
+      </AnimatePresence>
+    </motion.figure>
+  );
+}
+
+function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode: Mode) => void }) {
+  return (
+    <motion.div
+      initial={still ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={still ? { opacity: 0 } : { opacity: 0, scale: 0.97, filter: "blur(6px)" }}
+      transition={{ duration: 0.25, ease }}
+      className="p-3.5"
+    >
+      <p className="text-sm font-medium text-foreground">How should it be made?</p>
+      <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground" title={r.request.prompt}>
+        {r.request.prompt}
+      </p>
+      <div role="group" aria-label="Choose a mode" className="mt-3 grid gap-2 sm:grid-cols-2">
+        {r.modes.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onPick(m)}
+            className="rounded-xl border border-border px-3 py-2.5 text-left transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-foreground/40 focus-visible:outline-none"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+              {m === "odysseyxl" ? xlName(r.request.model) : MODES[m].name}
+              {MODES[m].alpha && (
+                <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 font-normal text-muted-foreground">Alpha</span>
+              )}
+            </span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">{MODES[m].what(r.request)}</span>
+            <span className="mt-1.5 block text-[11px] text-subtle">{MODES[m].how}</span>
+          </button>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+const progress = (job: Extract<Job, { phase: "making" }>, r: Ready) =>
+  job.mode === "odysseyxl" ? xlName(r.request.model) : "Odyssey Pro is at work";
+
+function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | undefined; ratio: number; still: boolean }) {
+  const openProject = useProjectOpener();
+  const noise = useRef<HTMLCanvasElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [viewing, setViewing] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const made = job?.phase === "done" ? job.made : null;
+  const making = job?.phase === "making" ? job : null;
+  const failed = job?.phase === "error" ? job : null;
+  const working = !made && !failed;
+
+  // new noise 12 times a second while it's being made, and the seconds since it started
+  useEffect(() => {
+    const canvas = noise.current;
+    if (canvas) paintNoise(canvas);
+    if (!working) return;
+    const id = setInterval(() => {
+      if (canvas && !still) paintNoise(canvas);
+      setNow(Date.now());
+    }, 1000 / 12);
+    return () => clearInterval(id);
+  }, [working, still]);
+
+  // the noise clears as the picture arrives
+  useEffect(() => {
+    if (!made || !noise.current) return;
+    const fade = animate(noise.current, { opacity: 0 }, { duration: still ? 0 : 1.2, ease: "easeOut" });
+    return () => fade.stop();
+  }, [made, still]);
+
+  const elapsed = making ? Math.max(0, Math.floor((now - making.started) / 1000)) : 0;
+  const raw = made?.prompt ?? making?.prompt;
+  const prompt = raw && readable(raw);
+  const pro = (made?.mode ?? making?.mode ?? failed?.mode) === "pro";
+  const name = made ? (made.mode === "pro" ? "Odyssey Pro" : made.model) : "";
+  const ext = made?.kind === "video" ? "mp4" : "webp";
+  const filename = made ? `${made.mode === "pro" ? "odyssey-pro" : "odysseyxl"}-${made.seed || made.kind}.${ext}` : "";
+
+  return (
+    <motion.div initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease }}>
       <div
-        onClick={result ? () => setViewing(true) : undefined}
-        className={`group/img relative overflow-hidden bg-[#2a2420] ${result ? "cursor-zoom-in" : ""}`}
+        onClick={made?.kind === "image" ? () => setViewing(true) : undefined}
+        className={`group/img relative overflow-hidden bg-[#2a2420] ${made?.kind === "image" ? "cursor-zoom-in" : ""}`}
         style={{ aspectRatio: ratio }}
       >
-        {result && (
+        {made?.kind === "image" && (
           // eslint-disable-next-line @next/next/no-img-element
           <motion.img
-            src={result.image}
-            alt={result.prompt}
-            initial={
-              still
-                ? false
-                : { filter: "blur(14px) saturate(0.4)", scale: 1.06 }
-            }
+            src={made.src}
+            alt={made.prompt}
+            initial={still ? false : { filter: "blur(14px) saturate(0.4)", scale: 1.06 }}
             animate={{ filter: "blur(0px) saturate(1)", scale: 1 }}
             transition={{ duration: 1.5, ease }}
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
+        {made?.kind === "video" && (
+          <motion.video
+            src={made.src}
+            aria-label={made.prompt}
+            autoPlay
+            muted
+            loop
+            playsInline
+            controls
+            initial={still ? false : { opacity: 0, filter: "blur(10px)" }}
+            animate={{ opacity: 1, filter: "blur(0px)" }}
+            transition={{ duration: 1.2, ease }}
             className="absolute inset-0 size-full object-cover"
           />
         )}
@@ -112,9 +215,9 @@ export function ImageCard({ step }: { step: Step }) {
           width={36}
           height={36}
           aria-hidden
-          className="absolute inset-0 size-full"
+          className={`pointer-events-none absolute inset-0 size-full transition-opacity ${failed ? "opacity-40" : ""}`}
         />
-        {result && (
+        {made?.kind === "image" && (
           <button
             type="button"
             onClick={(e) => {
@@ -128,84 +231,116 @@ export function ImageCard({ step }: { step: Step }) {
             <Maximize2 className="size-3.5" />
           </button>
         )}
-        {running && (
-          <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 tabular-nums backdrop-blur-sm">
-            {step.label.replace(/^Making an image with /, "")} · {elapsed}s
+        {making && (
+          <span
+            role="status"
+            className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 tabular-nums backdrop-blur-sm"
+          >
+            {progress(making, r)} · {clock(elapsed)}
           </span>
         )}
       </div>
-      {result && (
+
+      {(made || failed || (making && prompt)) && (
         <motion.figcaption
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, delay: still ? 0 : 0.6 }}
+          transition={{ duration: 0.4, delay: still || !made ? 0 : 0.6 }}
           className="space-y-1.5 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground"
         >
-          <p
-            className="line-clamp-2 leading-5 text-foreground/80"
-            title={result.prompt}
-          >
-            {result.prompt}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium text-foreground">{result.model}</span>
-            {result.seed > 0 && (
-              <>
-                <span className="text-subtle">·</span>
-                <span className="tabular-nums">seed {result.seed}</span>
-              </>
-            )}
-            {result.seconds > 0 && (
-              <>
-                <span className="text-subtle">·</span>
-                <span className="tabular-nums">
-                  {result.seconds.toFixed(1)}s
-                </span>
-              </>
-            )}
-            <span className="ml-auto flex items-center gap-3">
-              <a
-                href={result.image}
-                download={`odysseyxl-${result.seed || "image"}.webp`}
-                className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
-              >
-                <Download className="size-3.5" />
-                Save
-              </a>
-              {openProject && (
-                <button
-                  type="button"
-                  onClick={() => openProject("odysseyxl")}
-                  className="group inline-flex items-center gap-0.5 transition-colors hover:text-foreground"
-                >
-                  About OdysseyXL
-                  <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </button>
+          {prompt && (
+            <p
+              onClick={pro ? () => setPromptOpen((o) => !o) : undefined}
+              title={promptOpen ? undefined : prompt}
+              className={`leading-5 whitespace-pre-line text-foreground/80 ${pro ? "cursor-pointer" : ""} ${promptOpen ? "" : pro ? "line-clamp-3" : "line-clamp-2"}`}
+            >
+              {pro && <span className="font-medium text-foreground">Refined prompt: </span>}
+              {prompt}
+            </p>
+          )}
+          {failed && (
+            <p role="alert" className="leading-5">
+              {failed.error}
+              {failed.retry && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={() => void make(id, failed.mode, r.request, r.ticket)}
+                    className="font-medium text-foreground underline-offset-2 hover:underline"
+                  >
+                    Try again
+                  </button>
+                </>
               )}
-            </span>
-          </div>
+              {r.modes.length > 1 && !r.mode && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={() => clearJob(id)}
+                    className="font-medium text-foreground underline-offset-2 hover:underline"
+                  >
+                    Choose another mode
+                  </button>
+                </>
+              )}
+            </p>
+          )}
+          {made && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-medium text-foreground">{name}</span>
+              {made.mode === "pro" && <span className="rounded-full border border-border px-1.5 text-[10px] leading-4">Alpha</span>}
+              {made.seed > 0 && (
+                <>
+                  <span className="text-subtle">·</span>
+                  <span className="tabular-nums">seed {made.seed}</span>
+                </>
+              )}
+              {made.seconds > 0 && (
+                <>
+                  <span className="text-subtle">·</span>
+                  <span className="tabular-nums">{made.seconds < 60 ? `${made.seconds.toFixed(1)}s` : clock(Math.round(made.seconds))}</span>
+                </>
+              )}
+              <span className="ml-auto flex items-center gap-3">
+                <a href={made.src} download={filename} className="inline-flex items-center gap-1 transition-colors hover:text-foreground">
+                  <Download className="size-3.5" />
+                  Save
+                </a>
+                {openProject && made.mode === "odysseyxl" && (
+                  <button
+                    type="button"
+                    onClick={() => openProject("odysseyxl")}
+                    className="group inline-flex items-center gap-0.5 transition-colors hover:text-foreground"
+                  >
+                    About OdysseyXL
+                    <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
         </motion.figcaption>
       )}
-      {result && (
+
+      {made?.kind === "image" && (
         <ImageViewer
           open={viewing}
           onClose={() => setViewing(false)}
-          src={result.image}
-          alt={result.prompt}
-          download={{
-            href: result.image,
-            filename: `odysseyxl-${result.seed || "image"}.webp`,
-          }}
+          src={made.src}
+          alt={made.prompt}
+          download={{ href: made.src, filename }}
           caption={
             <>
-              <span className="text-white/90">{result.prompt}</span>
+              <span className="text-white/90">{made.prompt}</span>
               <br />
-              {result.model}
-              {result.seed > 0 && ` · seed ${result.seed}`}
+              {made.mode === "pro" ? "Odyssey Pro" : made.model}
+              {made.seed > 0 ? ` · seed ${made.seed}` : ""}
             </>
           }
         />
       )}
-    </motion.figure>
+    </motion.div>
   );
 }

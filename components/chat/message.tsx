@@ -2,14 +2,14 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CircleAlert, Copy, CornerDownRight, RefreshCw, ThumbsDown, ThumbsUp, Timer } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { AssistantMessage, UserMessage } from "@/lib/use-chat";
 import { cn } from "@/lib/utils";
 import { MarkAvatar, type MarkState } from "../ui/mark";
 import { ease } from "../ui/primitives";
 import { Markdown } from "./markdown";
 import { ImageCard } from "./image-card";
-import { ProteinCard } from "./protein-card";
+import { isMaking, subscribeJobs } from "./image-store";
 import { ToolSteps } from "./tool-steps";
 import { Widget } from "./widgets";
 
@@ -157,21 +157,20 @@ export function AssistantTurn({
   onFollowUp: (q: string) => void;
 }) {
   const powering = m.egg && m.phase === "thinking";
-  // drawing an image: Bloom holds its pen
-  const drawing = m.steps.some((s) => s.name === "generate_image" && s.status === "running");
-  // folding a protein: glasses on, reading the sequence
-  const folding = m.steps.some((s) => s.name === "fold_protein" && s.status === "running");
+  // an image card in this reply is making its picture: Bloom holds its pen until it's done
+  const imageSteps = m.steps.filter((s) => s.name === "generate_image").map((s) => s.id).join(" ");
+  const making = useSyncExternalStore(
+    subscribeJobs,
+    () => !!imageSteps && imageSteps.split(" ").some(isMaking),
+    () => false,
+  );
   const markState: MarkState = powering
     ? "powering"
     : m.phase === "thinking"
       ? "thinking"
       : m.phase === "tools"
-        ? drawing
-          ? "writing"
-          : folding
-            ? "thinking"
-            : "searching"
-        : m.phase === "streaming"
+        ? "searching"
+        : m.phase === "streaming" || making
           ? "writing"
           : m.stopped || m.error
             ? "stopped"
@@ -198,12 +197,6 @@ export function AssistantTurn({
           .filter((s) => s.name === "generate_image")
           .map((s) => (
             <ImageCard key={s.id} step={s} />
-          ))}
-
-        {m.steps
-          .filter((s) => s.name === "fold_protein")
-          .map((s) => (
-            <ProteinCard key={s.id} step={s} />
           ))}
 
         {m.text && <Markdown text={m.text} streaming={m.phase === "streaming"} />}

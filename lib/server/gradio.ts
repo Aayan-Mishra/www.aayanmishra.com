@@ -26,6 +26,36 @@ async function readEvents(res: Response): Promise<{ event: string; data: string 
   }
 }
 
+type Options = { signal: AbortSignal; timeoutMs: number; tag: string };
+
+/** Queues `api` on the Space and returns the job's event id. Reading its result is a second request. */
+async function start(
+  base: string,
+  api: string,
+  data: unknown[],
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  tag: string,
+): Promise<{ eventId: string } | { error: GradioFailure }> {
+  const res = await fetch(`${base}/gradio_api/call/${api}`, { method: "POST", headers, body: JSON.stringify({ data }), signal });
+  if (!res.ok) {
+    console.error(`[${tag}] start: HTTP ${res.status}`);
+    if (res.status === 401 || res.status === 403 || res.status === 404) return { error: "not_connected" };
+    if (res.status === 429 || res.status === 503) return { error: "busy" };
+    return { error: "failed" };
+  }
+  const { event_id } = (await res.json()) as { event_id?: string };
+  return event_id ? { eventId: event_id } : { error: "failed" };
+}
+
+function setup(base: string | undefined, { signal, timeoutMs }: Options) {
+  base = base?.replace(/\/+$/, "");
+  const token = process.env.HF_TOKEN;
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return { base, headers, timeout, sig: AbortSignal.any([signal, timeout]) };
+}
+
 /**
  * Runs `api` on the Space at `base` with `data` as its inputs, and returns its first output.
  * `tag` names the Space in the server log.
@@ -34,27 +64,17 @@ export async function callSpace(
   base: string | undefined,
   api: string,
   data: unknown[],
-  { signal, timeoutMs, tag }: { signal: AbortSignal; timeoutMs: number; tag: string },
+  options: Options,
 ): Promise<{ output: unknown } | { error: GradioFailure }> {
-  base = base?.replace(/\/+$/, "");
-  if (!base) return { error: "not_connected" };
-  const token = process.env.HF_TOKEN;
-  const headers: Record<string, string> = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
-  const timeout = AbortSignal.timeout(timeoutMs);
-  const sig = AbortSignal.any([signal, timeout]);
+  const { base: url, headers, timeout, sig } = setup(base, options);
+  if (!url) return { error: "not_connected" };
+  const { tag } = options;
 
   try {
-    const start = await fetch(`${base}/gradio_api/call/${api}`, { method: "POST", headers, body: JSON.stringify({ data }), signal: sig });
-    if (!start.ok) {
-      console.error(`[${tag}] start: HTTP ${start.status}`);
-      if (start.status === 401 || start.status === 403 || start.status === 404) return { error: "not_connected" };
-      if (start.status === 429) return { error: "busy" };
-      return { error: "failed" };
-    }
-    const { event_id } = (await start.json()) as { event_id?: string };
-    if (!event_id) return { error: "failed" };
+    const started = await start(url, api, data, headers, sig, tag);
+    if ("error" in started) return started;
 
-    const res = await fetch(`${base}/gradio_api/call/${api}/${encodeURIComponent(event_id)}`, { headers, signal: sig });
+    const res = await fetch(`${url}/gradio_api/call/${api}/${encodeURIComponent(started.eventId)}`, { headers, signal: sig });
     if (!res.ok || !res.body) return { error: "failed" };
     const { event, data: out } = await readEvents(res);
 
@@ -71,6 +91,27 @@ export async function callSpace(
       return { error: "failed" };
     }
     return { output: (JSON.parse(out) as unknown[])[0] };
+  } catch {
+    return { error: timeout.aborted ? "timeout" : "failed" };
+  }
+}
+
+/**
+ * Queues `api` on the Space and returns without waiting for it, for jobs that outlast a request
+ * (Odyssey Pro's videos): the Space keeps the result for another call to collect. Never read the
+ * job's own result stream: Gradio drops a job whose reader goes away.
+ */
+export async function startSpaceJob(
+  base: string | undefined,
+  api: string,
+  data: unknown[],
+  options: Options,
+): Promise<{ queued: true } | { error: GradioFailure }> {
+  const { base: url, headers, timeout, sig } = setup(base, options);
+  if (!url) return { error: "not_connected" };
+  try {
+    const started = await start(url, api, data, headers, sig, options.tag);
+    return "error" in started ? started : { queued: true };
   } catch {
     return { error: timeout.aborted ? "timeout" : "failed" };
   }
