@@ -53,6 +53,7 @@ from pathlib import Path
 import gradio as gr
 import spaces
 
+import bench_api
 import odyssey_pro
 from odyssey_pro import agent, h3, media, qwen
 from odyssey_pro.errors import Refused
@@ -301,5 +302,7 @@ with gr.Blocks(title="Odyssey Pro") as demo:
     check_go.click(check_gpu, [gpu_image, gpu_list, gpu_text], gpu_text, api_visibility="private")
     image_go.click(image_gpu, [gpu_text, gpu_number, gpu_number, gpu_number], gpu_image, api_visibility="private")
     video_go.click(video_gpu, [gpu_text, gpu_number, gpu_number, gpu_number, gpu_text, gpu_text], None, api_visibility="private")
+    # For odyssey-pro-bench: raw H3 or the loop, with every picture unwatermarked (see bench_api.py)
+    bench_api.register(STEPS)
 
 demo.queue(max_size=20).launch(theme=gr.themes.Base(), css=".info { opacity: .7 }", allowed_paths=[str(FULL_DIR)])
