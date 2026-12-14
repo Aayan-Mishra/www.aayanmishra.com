@@ -129,7 +129,7 @@ export const projects: Project[] = [
       "An agentic multimodal generation system that plans a request, makes an image or a short video with sound, then checks its own work and fixes what's wrong.",
     tags: ["Multimodal", "Agents", "ZeroGPU", "Alpha"],
     image: "/images/projects/odyssey-pro.jpg",
-    links: [{ label: "Playground", href: "https://huggingface.co/spaces/aayanmishra-ml/Odyssey-Pro" }],
+    links: [],
   },
   {
     slug: "maverick",

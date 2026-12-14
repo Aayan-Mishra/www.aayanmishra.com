@@ -30,7 +30,7 @@ _Paid · Sydney_
 - Led a family of Stable Diffusion XL fine-tunes focused on photorealism, prompt control and stylistic range.
 - Curated anatomy, environment and texture datasets, and trained with LoRA and DreamBooth.
 
-### [Odyssey Pro](https://huggingface.co/spaces/aayanmishra-ml/Odyssey-Pro), agentic multimodal generation system | Dec 2026 – Present
+### Odyssey Pro, agentic multimodal generation system | Dec 2026 – Present
 - Qwen4 plans each request; MiniMax H3 makes an image or 5-second video with sound, from GGUFs on ZeroGPU.
 
 ### [Maverick Search](https://github.com/Aayan-Mishra/Maverick-Search), AI search engine: an open-source Perplexity alternative on Ollama | Apr 2025 – Present
