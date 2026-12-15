@@ -14,7 +14,7 @@ models:
   - aayanmishra-ml/OdysseyXL-V2
   - Efficient-Large-Model/Open-H3-Regenerate-2K-IC
 # Downloaded when the Space is built, so restarts don't wait on OdysseyXL's weights. (Only the big
-# files: the configs are fetched at startup.) The upscaler's ~156 GB download in the background after
+# files: the configs are fetched at startup.) The upscaler's ~125 GB download in the background after
 # startup instead (upscaler.py), so OdysseyXL never waits on it.
 preload_from_hub:
   - aayanmishra-ml/OdysseyXL-V2 unet/diffusion_pytorch_model.safetensors,text_encoder/model.safetensors,text_encoder_2/model.safetensors
@@ -35,7 +35,7 @@ ZeroGPU. The page is a demo; `app.py` also serves a small JSON API that Bloom, t
    `packages.txt` and this README.
 2. In **Settings → Space hardware**, choose **ZeroGPU** (needs a PRO account or an organization).
 3. After each start, the upscaler downloads NVIDIA's code (from GitHub, at a pinned commit) and about
-   156 GB of weights. `/gradio_api/call/upscaler` says how far it's got; images work meanwhile.
+   125 GB of weights (the text encoder as Qwen's 8-bit copy, expanded to bfloat16 as it loads). `/gradio_api/call/upscaler` says how far it's got; images work meanwhile.
 4. `UPSCALE_SECONDS` (a Space variable, default 900) is the most an upscale may take. ZeroGPU books
    it in full on its biggest GPU, which counts double against the daily allowance.
 
