@@ -27,6 +27,11 @@ type Props = {
   download?: { href: string; filename: string };
 };
 
+let openViewers = 0;
+
+/** Whether a picture is open full size, so a dialog underneath can leave the keys to it. */
+export const viewingPicture = () => openViewers > 0;
+
 /**
  * A picture opened full size over the page, for a closer look. Clicking the picture zooms in where
  * you clicked, and moving around looks across it; click again, press Escape or click outside to go back.
@@ -37,6 +42,13 @@ export function ImageViewer(props: Props) {
     () => true,
     () => false,
   );
+  useEffect(() => {
+    if (!props.open) return;
+    openViewers += 1;
+    return () => {
+      openViewers -= 1;
+    };
+  }, [props.open]);
   if (!isClient) return null;
   return createPortal(
     <AnimatePresence>

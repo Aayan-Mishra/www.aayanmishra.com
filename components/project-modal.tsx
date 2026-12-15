@@ -20,9 +20,10 @@ import {
 import { createPortal } from "react-dom";
 import { siHuggingface, siKaggle, siMeta, siOllama, siPypi, siQwen, siUltralytics } from "simple-icons";
 import { profile, projects, type Project } from "@/lib/portfolio";
-import { projectDetails, type GalleryImage, type ProjectVideo, type StackItem } from "@/lib/project-details";
+import { projectDetails, type GalleryImage, type MadeImage, type ProjectVideo, type StackItem } from "@/lib/project-details";
 import { skillIcons, type SkillIcon } from "@/lib/skill-icons";
 import { cn } from "@/lib/utils";
+import { ImageViewer, viewingPicture } from "./ui/image-viewer";
 import { Mark, type MarkState } from "./ui/mark";
 import { ease } from "./ui/primitives";
 
@@ -222,7 +223,7 @@ function Gallery({ name, slides }: { name: string; slides: Slide[] }) {
   useEffect(() => {
     if (!many) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLVideoElement) return;
+      if (e.target instanceof HTMLVideoElement || viewingPicture()) return;
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
     };
@@ -317,6 +318,66 @@ const THINK_MS = 900;
  * words arrive a few at a time and fade in. The full text holds the space from the start, so nothing
  * below it moves, and screen readers get it once, whole.
  */
+/** More of what a project makes, under its details: a grid of pictures that each open full size. */
+function Made({ name, items }: { name: string; items: MadeImage[] }) {
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const shown = items[index];
+
+  return (
+    <section className="border-t border-border px-5 pt-6 pb-7 sm:px-7" aria-labelledby={titleId}>
+      <h3 id={titleId} className="text-sm font-medium">
+        Gallery
+      </h3>
+      <p className="mt-1.5 text-[14.5px] leading-7 text-muted-foreground">
+        Each one made from a one-line request. Open one to see it full size, with what was asked.
+      </p>
+      <ul className="mt-4 columns-2 gap-2.5 sm:columns-3">
+        {items.map((m, i) => (
+          <li key={m.src} className="mb-2.5 break-inside-avoid">
+            <button
+              type="button"
+              onClick={() => {
+                setIndex(i);
+                setOpen(true);
+              }}
+              aria-label={`Open the picture of ${m.prompt}`}
+              className="group/made relative block w-full overflow-hidden rounded-xl border border-border bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <img
+                src={m.thumb}
+                alt=""
+                width={m.width}
+                height={m.height}
+                loading="lazy"
+                decoding="async"
+                className="block h-auto w-full transition-transform duration-500 ease-out group-hover/made:scale-[1.02] motion-reduce:transition-none"
+              />
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/65 to-transparent px-3 pt-8 pb-2.5 text-left text-xs leading-snug text-white opacity-0 transition-opacity duration-300 group-hover/made:opacity-100 group-focus-visible/made:opacity-100">
+                {m.prompt}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ImageViewer
+        open={open}
+        onClose={() => setOpen(false)}
+        src={shown.src}
+        alt={shown.prompt}
+        caption={
+          <>
+            <span className="text-white/90">“{shown.prompt}”</span>
+            <br />
+            {name}
+          </>
+        }
+      />
+    </section>
+  );
+}
+
 function StreamedSummary({ text, reduce }: { text: string; reduce: boolean }) {
   const words = useMemo(() => text.split(/(?<=\s)/), [text]);
   const [shown, setShown] = useState(reduce ? words.length : 0);
@@ -444,6 +505,7 @@ function Panel({
     const before = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     const onKey = (e: KeyboardEvent) => {
+      if (viewingPicture()) return;
       // (Escape in a fullscreen video only leaves fullscreen)
       if (e.key === "Escape" && !document.fullscreenElement) {
         e.stopPropagation();
@@ -567,6 +629,8 @@ function Panel({
               </ul>
             </aside>
           </div>
+
+          {d.made?.length ? <Made name={p.name} items={d.made} /> : null}
         </div>
 
         <button

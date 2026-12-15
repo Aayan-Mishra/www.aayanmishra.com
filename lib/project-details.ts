@@ -22,6 +22,16 @@ export type GalleryImage = {
   position?: string;
 };
 
+/** a picture the project made, for the gallery under the popup's details; `prompt` is what it was asked for */
+export type MadeImage = {
+  src: string;
+  /** a 640-pixel-wide copy for the grid */
+  thumb: string;
+  width: number;
+  height: number;
+  prompt: string;
+};
+
 /** a short launch video, shown first in the popup; its poster is the video's best frame */
 export type ProjectVideo = {
   src: string;
@@ -36,9 +46,20 @@ export type ProjectDetails = {
   video?: ProjectVideo;
   /** shown after the card picture */
   gallery: GalleryImage[];
+  /** more of what it makes, as a grid under the details */
+  made?: MadeImage[];
 };
 
 const video = (slug: string): ProjectVideo => ({ src: `/videos/projects/${slug}.mp4`, poster: `/videos/projects/${slug}.jpg` });
+
+/** one of Odyssey Pro's pictures, saved as public/images/projects/odyssey-pro/made/{name}.webp and {name}-640.webp */
+const pro = (name: string, prompt: string, width: number, height: number): MadeImage => ({
+  src: `/images/projects/odyssey-pro/made/${name}.webp`,
+  thumb: `/images/projects/odyssey-pro/made/${name}-640.webp`,
+  width,
+  height,
+  prompt,
+});
 
 export const projectDetails: Record<string, ProjectDetails> = {
   athena: {
@@ -113,6 +134,21 @@ export const projectDetails: Record<string, ProjectDetails> = {
       { src: "/images/projects/odyssey-pro/wolf.webp", alt: "A grey wolf on a snowy mountain ridge, made with Odyssey Pro", position: "50% 10%" },
       { src: "/images/projects/odyssey-pro/field.webp", alt: "A woman in a white dress in a grass field at sunset, made with Odyssey Pro", fit: "contain" },
       { src: "/images/projects/odyssey-pro/mountains.webp", alt: "Snowy peaks catching the last light under cloud, made with Odyssey Pro", fit: "contain" },
+    ],
+    // from the benchmark and the planner tests, in an order that balances the grid's columns
+    made: [
+      pro("neon-sign", "a neon sign glowing in a rainy alley that reads OPEN ALL NIGHT", 904, 1600),
+      pro("mug", "a white coffee mug on a kitchen counter with the words GOOD MORNING printed on it", 1600, 1600),
+      pro("bakery", "a cosy bakery storefront at dawn with a hand-painted sign that says FRESH BREAD DAILY", 1600, 904),
+      pro("fox", "a watercolour illustration of a red fox in a snowy forest", 1600, 904),
+      pro("cats", "three cats sitting on a windowsill", 1600, 904),
+      pro("front-door", "a blue front door with the number 27 above it and a potted plant on its left", 904, 1600),
+      pro("ducks", "five rubber ducks floating in a bathtub", 1600, 1600),
+      pro("taxis", "three yellow taxis parked in front of a theatre with a sign that says GRAND OPENING", 1600, 904),
+      pro("perfume", "a product photo of a glass perfume bottle on a white marble pedestal", 1600, 1600),
+      pro("book", "a hardcover book lying on a wooden desk, its cover titled The Quiet Harbor", 1600, 1600),
+      pro("fish-stall", "a market stall with a sign reading FRESH FISH and four fish laid out on ice below it", 1600, 904),
+      pro("mug-and-plant", "a blue mug to the left of a potted plant on a desk", 1600, 904),
     ],
   },
 
