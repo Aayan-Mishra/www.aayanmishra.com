@@ -42,6 +42,8 @@ Every request H3 got right, Odyssey Pro got right too, and Odyssey Pro got 6 mor
 
 Counting is the big one. H3 got one counting request right out of five. Odyssey Pro got all five.
 
+The Odyssey Pro pictures below come from the updated planner I tuned after the run, which goes for a natural phone-photo look (more under What's next). They pass the same checks, though the object detector undercounted the ducks. The scores above are from the run itself.
+
 Three cats on a windowsill. H3 drew four, one with a plant growing out of its head:
 
 ![Three cats on a windowsill: H3-Image alone (left) drew four; Odyssey Pro (right) drew three](/images/blog/odyssey-pro-benchmark-cats.webp)
@@ -54,7 +56,7 @@ Five rubber ducks in a bathtub. H3 made two:
 
 ![Five rubber ducks in a bathtub: H3-Image alone (left) has two; Odyssey Pro (right) has five](/images/blog/odyssey-pro-benchmark-ducks.webp)
 
-I can't say for sure why planning fixes counting. What I can see is the difference in what H3 is given. On its own, it gets the short request. Through Odyssey Pro, it gets a full paragraph that states the number plainly and early, then describes the things themselves: "five bright yellow rubber ducks, each with an orange beak".
+I can't say for sure why planning fixes counting. What I can see is the difference in what H3 is given. On its own, it gets the short request. Through Odyssey Pro, it gets a full paragraph that states the number plainly and early, then describes the things themselves: "Five yellow rubber ducks are floating on the surface of the water, scattered loosely across the tub".
 
 ## What it costs
 
@@ -86,6 +88,6 @@ So the next version either needs a much stronger checker or none at all. My plan
 
 - **The other 26 requests,** to make the numbers firmer.
 - **Checks that catch things,** with OCR and a detector inside the loop.
-- **A more natural look.** Odyssey Pro's pictures are accurate, but they tend to look like polished stock photos. H3's cats look more like a photo someone took on their phone. I've started teaching the planner when to go for a casual phone photo and when to go polished.
+- **A more natural look.** In the run, Odyssey Pro's pictures were accurate but looked like polished stock photos, while H3's cats looked more like a photo someone took on their phone. I've since taught the planner to pick a look for each request: a casual phone photo for everyday scenes, a polished shot for products and food, or the medium you ask for. The pictures above are from that version, and the next run will score it.
 
-Switch to Bloom and [ask it for something](/).
+More of what it makes is in [Odyssey Pro's gallery](/projects/odyssey-pro). Switch to Bloom and [ask it for something](/).
