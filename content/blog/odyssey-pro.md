@@ -93,11 +93,10 @@ So I built a benchmark: 50 requests with 104 checks, written before any picture 
 
 Programs judge what they can: OCR reads the words and an object detector counts. A vision model from a different family than Qwen judges the rest, so Qwen isn't grading its own work.
 
-I'm running it this week and will post the numbers here, whichever way they go.
+The first results are in: [Odyssey Pro's first benchmark](/blog/odyssey-pro-benchmark).
 
 ## What's next
 
-- **The benchmark results,** with a gallery of every picture.
 - **Quality mode on the site,** once a real 2K run has worked on ZeroGPU.
 - **A planner of my own.** Every scored run shows which prompts H3 draws well. I plan to fine-tune a small model on them, so Odyssey Pro has a model of my own at its centre.
 - **Open source.** The code is already a Python package. Once it can run outside a ZeroGPU Space, I'll put it on GitHub.
