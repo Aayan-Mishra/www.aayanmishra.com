@@ -79,8 +79,19 @@ const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1
 
 /** The blog's preview: "Aayan Mishra · Blog" up top, a big title, a line of summary, and
  *  the date and address along the bottom. */
-export async function blogImage({ title, summary, footer }: { title: string; summary: string; footer: string }) {
-  const brand = `${profile.name} · Blog`;
+export async function blogImage({
+  title,
+  summary,
+  footer,
+  section = "Blog",
+}: {
+  title: string;
+  summary: string;
+  footer: string;
+  /** the word after his name up top; the status page uses "Status" */
+  section?: string;
+}) {
+  const brand = `${profile.name} · ${section}`;
   const t = clip(title, 90);
   const s = clip(summary, 150);
   const fonts = await loadFonts([s, footer].join(""), [brand, t].join(""));

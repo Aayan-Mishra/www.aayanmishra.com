@@ -1,11 +1,17 @@
-// The frame around the blog pages: a slim bar with his name (back to the main site), a link to
-// all posts and the theme toggle, then a single readable column.
+// The frame around the blog pages (and the status page): a slim bar with his name (back to the
+// main site), a link to the section's front page and the theme toggle, then a single readable column.
 
 import Link from "next/link";
 import { profile } from "@/lib/portfolio";
 import { ThemeToggle } from "../ui/primitives";
 
-export function BlogLayout({ children }: { children: React.ReactNode }) {
+export function BlogLayout({
+  children,
+  section = { href: "/blog", label: "Blog" },
+}: {
+  children: React.ReactNode;
+  section?: { href: string; label: string };
+}) {
   return (
     <div className="min-h-full">
       <header className="sticky top-0 z-20 border-b border-border/60 bg-background/80 backdrop-blur-md">
@@ -17,8 +23,8 @@ export function BlogLayout({ children }: { children: React.ReactNode }) {
           <span className="text-subtle" aria-hidden="true">
             /
           </span>
-          <Link href="/blog" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-            Blog
+          <Link href={section.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+            {section.label}
           </Link>
           <ThemeToggle className="ml-auto" />
         </div>

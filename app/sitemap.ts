@@ -1,10 +1,11 @@
 // /sitemap.xml: tells search engines which pages exist: the main page (chat and Regular mode
-// share it), each project's own page, the blog, and each post.
+// share it), each project's own page, the blog, each post, and the status page.
 import type { MetadataRoute } from "next";
 import { getPosts } from "@/lib/blog";
 import { projects } from "@/lib/portfolio";
 import { projectDetails } from "@/lib/project-details";
 import { SITE_URL } from "@/lib/site";
+import { updated } from "@/lib/status";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const posts = getPosts().filter((p) => !p.draft);
@@ -20,5 +21,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "yearly" as const,
       priority: 0.6,
     })),
+    { url: `${SITE_URL}/status`, lastModified: new Date(updated), changeFrequency: "daily", priority: 0.4 },
   ];
 }
