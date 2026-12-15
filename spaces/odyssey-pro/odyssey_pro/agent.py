@@ -77,7 +77,7 @@ def choice(value, choices, default: str) -> str:
 
 
 def parse_plan(raw: str, want: str, aspect: str) -> dict:
-    """The plan, checked: {kind, aspect, prompt, keyframe, checks}. Refuses one that's unusable."""
+    """The plan, checked: {kind, aspect, look, prompt, keyframe, checks}. Refuses one that's unusable."""
     data = read_json(raw)
     prompt = clean(data.get("prompt"), MAX_PROMPT_CHARS)
     if len(prompt) < 40:
@@ -95,6 +95,7 @@ def parse_plan(raw: str, want: str, aspect: str) -> dict:
     return {
         "kind": kind,
         "aspect": aspect or choice(data.get("aspect"), ("square", "portrait", "landscape"), "landscape"),
+        "look": choice(data.get("look"), ("candid", "polished", "art"), ""),
         "prompt": prompt,
         "keyframe": keyframe,
         "checks": checks,

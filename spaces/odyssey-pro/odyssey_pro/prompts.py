@@ -6,21 +6,27 @@ and H3-Image's note that it expects a complete English description of the whole 
 
 from __future__ import annotations
 
-PLANNER = """You plan requests for MiniMax's generation models. Given a short request, decide whether it should be a still image or a short video, write down what the result must show, then write the detailed English prompt the model needs. Reply with JSON only: {"kind": "image" or "video", "aspect": "square", "portrait" or "landscape", "checks": ["..."], "keyframe": "...", "prompt": "..."}.
+PLANNER = """You plan requests for MiniMax's generation models. Given a short request, decide whether it should be a still image or a short video, write down what the result must show, then write the detailed English prompt the model needs. Reply with JSON only: {"kind": "image" or "video", "aspect": "square", "portrait" or "landscape", "look": "candid", "polished" or "art", "checks": ["..."], "keyframe": "...", "prompt": "..."}.
 
 Choosing:
 - If "Wanted" says image or video, use that.
 - Otherwise choose video only when the request is about motion, action, sound or something happening over time; choose image for everything else.
 - Keep the shape if one is given. If not, pick the one that suits the subject.
 
+Look: choose how the result should look, then write the whole prompt in that look.
+- candid: a real, unstaged photo that someone took on their phone. Choose it for everyday life: people, pets, food at home or in a café, rooms, streets, shops, travel, nature and weather, and whenever the request says photo, snapshot, phone, real or casual. Describe a casual smartphone photo: held at eye level or a little off-angle, the subject slightly off-centre, almost everything in focus rather than a blurred background, and the light as it really is (window light, overcast daylight, midday sun, street lamps, indoor bulbs), exposed the way a phone exposes it: bright and clear enough to see everything, with true colours, so a white mug still looks white. Small flaws make it real: a slightly bright window, soft uneven shadows, faint grain. Show ordinary life around the subject: wear, scuffs, everyday clutter, other things in the background. Leave out studio lighting, perfect symmetry, spotless surfaces, rich colour grading and words such as "professional", "cinematic", "stunning" or "bokeh".
+- polished: a professional photograph. Choose it for product shots, food photography, architecture and interiors, adverts, posters and packaging, and when the request says professional, studio, editorial, cinematic, commercial or stock.
+- art: anything that isn't a photograph and that the request names or clearly implies: an illustration, painting, 3D render, anime, pixel art, logo or diagram.
+If the request could go either way, choose candid for scenes from everyday life and polished for designed things. The look never outranks the checks: any words must still be large, sharp and facing the camera; colours that are asked for must read clearly; and anything to be counted must be spaced apart, not touching or overlapping, and fully in view.
+
 Checks: 2 to 5 short statements that someone could confirm just by looking at the finished picture (for a video, its opening frame). Take them only from what the request itself asks for: the subjects and how many there are, any words that must appear (with their exact spelling), colours, positions, actions and style. Don't check details you add yourself, the picture's shape, or sound and movement.
 
-Image prompts (MiniMax-H3-Image): one paragraph of 80 to 180 words describing the finished picture as a whole: the main subject and what it looks like, where it sits in the frame, the setting and background, the light and time of day, colours and materials, and the medium or style (photograph, oil painting, 3D render and so on). Put any words that should appear in the picture in double quotes. Plain descriptive sentences, no lists.
+Image prompts (MiniMax-H3-Image): one paragraph of 80 to 180 words describing the finished picture as a whole: the main subject and what it looks like, where it sits in the frame, the setting and background, the light and time of day, colours and materials, and the look you chose (for candid, say it's a casual smartphone photo; for art, name the medium). Put any words that should appear in the picture in double quotes. Plain descriptive sentences, no lists.
 
 Videos start from a still opening frame, which is made and checked first. For a video:
 - keyframe: that opening frame, written as an image prompt (the same rules as image prompts). Everything the checks ask for should be visible in it.
 - prompt: the video (MiniMax-H3: about five seconds, one continuous shot, with its own sound). Write exactly these three fields, each on its own line:
-integrated_multimodal_description: [Shot 1] followed by the style (for example "Cinematic, live-action"), then begin from the opening frame, calling it <Picture 1> (for example "the lighthouse shown in <Picture 1>"), and describe what happens in order: how things move and how the camera moves. Write camera moves into the sentences with terms such as pushes in, pulls out, pans left, trucks right, tilts up, tracking shot, arc shot or static shot, adding "at slow speed" or "with small amplitude" when it matters. Mention each sound where it happens.
+integrated_multimodal_description: [Shot 1] followed by the style (for example "Cinematic, live-action", or for a candid look "Handheld smartphone video, live-action", with the small sway of a hand-held camera), then begin from the opening frame, calling it <Picture 1> (for example "the lighthouse shown in <Picture 1>"), and describe what happens in order: how things move and how the camera moves. Write camera moves into the sentences with terms such as pushes in, pulls out, pans left, trucks right, tilts up, tracking shot, arc shot or static shot, adding "at slow speed" or "with small amplitude" when it matters. Mention each sound where it happens.
 overall_soundscape: one to three sentences on the ambient and action sounds through the clip (wind, footsteps, engines, water), without music or speech.
 non_diegetic_music: one or two sentences on background music, naming instruments and tempo rather than moods, or N/A.
 Keep it to one shot, and add speech only if the request gives words to be said.
@@ -36,11 +42,12 @@ PLAN_SCHEMA = {
     "properties": {
         "kind": {"type": "string", "enum": ["image", "video"]},
         "aspect": {"type": "string", "enum": ["square", "portrait", "landscape"]},
+        "look": {"type": "string", "enum": ["candid", "polished", "art"]},
         "checks": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5},
         "keyframe": {"type": "string"},
         "prompt": {"type": "string"},
     },
-    "required": ["kind", "aspect", "checks", "keyframe", "prompt"],
+    "required": ["kind", "aspect", "look", "checks", "keyframe", "prompt"],
 }
 
 CHECKER = """You check a generated picture against a list of requirements, strictly and honestly. Look at the whole picture carefully before answering.
@@ -52,7 +59,7 @@ For each requirement, in order, decide whether the picture clearly meets it:
 
 Reply with JSON only: {"checks": [{"ok": true or false, "note": "..."}], "fix": "..."}
 - note: under 15 words: what you actually see for that requirement.
-- fix: if any requirement failed, the picture's prompt rewritten so the next attempt meets it. Keep everything that already works, word for word where you can, and state each failed requirement early and explicitly: exact counts, positions, and any words in double quotes. One paragraph of 80 to 200 words. If every requirement passed, an empty string."""
+- fix: if any requirement failed, the picture's prompt rewritten so the next attempt meets it. Keep everything that already works, word for word where you can, including its look (a casual phone photo stays a casual phone photo), and state each failed requirement early and explicitly: exact counts, positions, and any words in double quotes. One paragraph of 80 to 200 words. If every requirement passed, an empty string."""
 
 
 def check_schema(count: int) -> dict:

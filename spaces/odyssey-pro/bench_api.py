@@ -113,6 +113,7 @@ def bench(steps: agent.Steps, request, variant, aspect, seed, size) -> dict:
             "width": first["picture"].width, "height": first["picture"].height,
             "prompt": first["prompt"], "fix_prompt": second["prompt"] if second else "",
             "checks": agent.parse_plan(planned[0], "image", aspect)["checks"],
+            "look": agent.parse_plan(planned[0], "image", aspect)["look"],
             "rounds": checked, "kept": kept,
             "first": _url(first["picture"]), "second": _url(second["picture"]) if second else None,
             "seconds": round(time.perf_counter() - started, 2), "steps": timings,
