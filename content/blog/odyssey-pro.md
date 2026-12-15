@@ -64,6 +64,19 @@ Measured on the Space, a plan takes about 7 seconds, a 16-megapixel image about 
 
 The site keeps the last 10 minutes of each day's GPU time for me. When the rest runs out, Bloom shows a sleeping computer instead of an image card until the time refills.
 
+## Fast and quality
+
+Videos now have two modes. When both are on, Bloom's card asks which you want.
+
+- **Fast** is everything above: a five-second clip with sound at 1344×768, in about two minutes.
+- **Quality** makes the same clip and shows it to you straight away. Then it redraws the clip at 2560×1440 and swaps the sharper version in when it's ready.
+
+The redraw is NVIDIA's [Open-H3-Regenerate-2K-IC](https://nvlabs.github.io/Sana/Open-H3-Regenerate-2K/#ic). There's a simpler version that adds noise to the enlarged clip and draws it again. That adds a lot of texture, but it can also move faces, mouths and lettering. The IC version keeps the original clip in view at every step, so faces, lip sync, text and timing stay as they were, and only the detail is new. It keeps the soundtrack too. Odyssey Pro exists to get details like signs right, so the IC version was the obvious pick.
+
+It doesn't fit next to H3. The upscaler is a 66 GB video model plus a 66 GB text reader at full precision, used one after the other. So it runs on a second Space, the one OdysseyXL runs on. OdysseyXL 3.0 now stays off the GPU until it's drawing, which leaves the whole 96 GB card for an upscale.
+
+NVIDIA built it for a machine with eight GPUs. It can run on one, but nobody has published how fast, so quality stays switched off on the site until a real 2K run has worked.
+
 ## Where you can use it
 
 H3's licence doesn't allow it to be used in the US, the EU, the UK or South Korea. Visitors from those places get OdysseyXL instead, and Bloom tells them so before anything is made.
@@ -85,6 +98,7 @@ I'm running it this week and will post the numbers here, whichever way they go.
 ## What's next
 
 - **The benchmark results,** with a gallery of every picture.
+- **Quality mode on the site,** once a real 2K run has worked on ZeroGPU.
 - **A planner of my own.** Every scored run shows which prompts H3 draws well. I plan to fine-tune a small model on them, so Odyssey Pro has a model of my own at its centre.
 - **Open source.** The code is already a Python package. Once it can run outside a ZeroGPU Space, I'll put it on GitHub.
 
