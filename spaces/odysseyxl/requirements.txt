@@ -1,11 +1,15 @@
-# Gradio comes from sdk_version in README.md (5.50.0), and ZeroGPU provides `spaces` and `torch`.
+# Gradio comes from sdk_version in README.md, and ZeroGPU provides `spaces` and `torch` (left to its own version).
 #
-# Pinned to versions that install together on the Spaces default, Python 3.10:
-# - Gradio 5.50 needs huggingface-hub below 2.0. transformers 5.25 and later need 2.4 or newer.
-# - diffusers 0.42+, transformers 5.21+ and accelerate 1.16+ need Python 3.11 or newer.
+# diffusers 0.41 is the first release with everything NVIDIA's Open-H3-Regenerate-2K-IC code uses from
+# MiniMax-H3 (the Ref2VA transformer, its VAE and the modular text encoder), and still runs OdysseyXL.
 diffusers==0.41.0
+# diffusers 0.41 needs huggingface-hub below 2.0, and transformers from 5.21 needs 2.4 or newer
 transformers==5.20.2
 accelerate==1.15.0
-huggingface-hub>=1.32,<2.0
 safetensors>=0.8
 Pillow<12
+# the upscaler: reading and writing clips
+av>=16
+einops
+imageio-ffmpeg
+numpy

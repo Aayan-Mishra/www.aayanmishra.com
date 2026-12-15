@@ -4,39 +4,40 @@ emoji: 🏔️
 colorFrom: gray
 colorTo: blue
 sdk: gradio
-sdk_version: 5.50.0
+sdk_version: 6.33.0
+python_version: "3.12"
 app_file: app.py
 pinned: false
-short_description: My SDXL fine-tunes for photorealism, on ZeroGPU
+startup_duration_timeout: 1h
+short_description: OdysseyXL 3.0, and 2K upscaling for Odyssey Pro's videos
 models:
-  - aayanmishra-ml/OdysseyXL-V2.5
   - aayanmishra-ml/OdysseyXL-V2
-  - aayanmishra-ml/OdysseyXL-V1
-  - aayanmishra-ml/OdysseyXL-Origin
-# Downloaded when the Space is built, so restarts don't wait on ~28 GB of weights.
-# (Only the big files: the configs are fetched at startup. The repos' single-file
-# checkpoints aren't needed, so they're left out.)
+  - Efficient-Large-Model/Open-H3-Regenerate-2K-IC
+# Downloaded when the Space is built, so restarts don't wait on OdysseyXL's weights. (Only the big
+# files: the configs are fetched at startup.) The upscaler's ~156 GB download in the background after
+# startup instead (upscaler.py), so OdysseyXL never waits on it.
 preload_from_hub:
-  - aayanmishra-ml/OdysseyXL-V2.5 unet/diffusion_pytorch_model.safetensors,text_encoder/model.safetensors,text_encoder_2/model.safetensors
   - aayanmishra-ml/OdysseyXL-V2 unet/diffusion_pytorch_model.safetensors,text_encoder/model.safetensors,text_encoder_2/model.safetensors
-  - aayanmishra-ml/OdysseyXL-V1 unet/diffusion_pytorch_model.safetensors,text_encoder/model.safetensors,text_encoder_2/model.safetensors
-  - aayanmishra-ml/OdysseyXL-Origin unet/diffusion_pytorch_model.safetensors,text_encoder/model.safetensors,text_encoder_2/model.safetensors
   - madebyollin/sdxl-vae-fp16-fix diffusion_pytorch_model.safetensors,config.json
   - Falconsai/nsfw_image_detection model.safetensors,config.json,preprocessor_config.json
 ---
 
 # OdysseyXL
 
-My SDXL fine-tunes for photorealism, running on ZeroGPU. The page is a demo; `app.py` also
-serves a small JSON API that Bloom, the agent on [aayanmishra.com](https://www.aayanmishra.com),
-calls when a visitor asks it for an image.
+OdysseyXL 3.0, my SDXL fine-tune for photorealism, and 2K upscaling for Odyssey Pro's videos with
+NVIDIA's [Open-H3-Regenerate-2K-IC](https://nvlabs.github.io/Sana/Open-H3-Regenerate-2K/#ic), on
+ZeroGPU. The page is a demo; `app.py` also serves a small JSON API that Bloom, the agent on
+[aayanmishra.com](https://www.aayanmishra.com), calls when a visitor asks it for an image or a 2K video.
 
 ## Setting it up
 
-1. Create a Gradio Space and upload these three files.
+1. Create a Gradio Space and upload `app.py`, `upscaler.py`, `ic_runner.py`, `requirements.txt`,
+   `packages.txt` and this README.
 2. In **Settings → Space hardware**, choose **ZeroGPU** (needs a PRO account or an organization).
-3. To add a model, add an entry to `MODELS` in `app.py` (and its weights to `preload_from_hub`
-   above). Each model adds about 7 GB of memory.
+3. After each start, the upscaler downloads NVIDIA's code (from GitHub, at a pinned commit) and about
+   156 GB of weights. `/gradio_api/call/upscaler` says how far it's got; images work meanwhile.
+4. `UPSCALE_SECONDS` (a Space variable, default 900) is the most an upscale may take. ZeroGPU books
+   it in full on its biggest GPU, which counts double against the daily allowance.
 
 ## API
 
@@ -55,12 +56,16 @@ curl -sN https://<owner>-<space>.hf.space/gradio_api/call/generate/<event_id> \
 # data: [{"image": "data:image/webp;base64,...", "model": {"id": "odysseyxl-3.0", ...}, "seed": 42, ...}]
 ```
 
-The inputs, in order: `prompt`, `model` (id, name or just the version, empty for the newest),
+The inputs, in order: `prompt`, `model` (ignored: only OdysseyXL 3.0 is here now),
 `negative_prompt` (added to a built-in one), `aspect` (`square`, `portrait` or `landscape`),
 `steps` and `guidance` (0 for the model's defaults) and `seed` (-1 for random). A refused
 request completes with `{"error": "unsafe_prompt" | "unsafe_image" | "bad_request", "message": ...}`.
 
-`/gradio_api/call/models` (with `{"data": []}`) lists the models and their defaults.
+`/gradio_api/call/models` (with `{"data": []}`) lists the model and its defaults.
+
+2K upscaling is a job that runs for several minutes: upload the MP4 (`/gradio_api/upload`), start it
+with `/gradio_api/call/upscale_start` (`[video, prompt, seed, job]`, where `job` is 32 hex characters
+you choose), and collect it with `/gradio_api/call/upscale_result` (`[job]`). See the top of `app.py`.
 
 ## Safety
 

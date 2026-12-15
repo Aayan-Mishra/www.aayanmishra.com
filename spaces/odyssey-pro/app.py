@@ -143,14 +143,27 @@ def set_job(job: str, **fields) -> None:
         jobs[job] = {**fields, "updated": time.time()}
 
 
-def keep_full(image) -> str:
-    """Saves the full-size picture where Gradio serves it, clears out old ones, and returns its path."""
-    now, kept = time.time(), sorted(FULL_DIR.glob("*.webp"), key=lambda p: p.stat().st_mtime)
+def clear_full() -> None:
+    now, kept = time.time(), sorted(FULL_DIR.glob("*.*"), key=lambda p: p.stat().st_mtime)
     for i, old in enumerate(kept):
         if now - old.stat().st_mtime > FULL_KEEP_SECONDS or len(kept) - i >= FULL_MAX_FILES:
             old.unlink(missing_ok=True)
+
+
+def keep_full(image) -> str:
+    """Saves the full-size picture where Gradio serves it, clears out old ones, and returns its path."""
+    clear_full()
     path = FULL_DIR / f"{secrets.token_urlsafe(24)}.webp"
     image.save(path, format="WEBP", quality=92, method=4)
+    return f"/gradio_api/file={path}"
+
+
+def keep_clip(video: bytes) -> str:
+    """Saves the clip where Gradio serves it (to whoever holds the Space's token: it's private), so
+    aayanmishra.com can pass it on to the OdysseyXL Space for 2K upscaling. Returns its path."""
+    clear_full()
+    path = FULL_DIR / f"{secrets.token_urlsafe(24)}.mp4"
+    path.write_bytes(video)
     return f"/gradio_api/file={path}"
 
 
@@ -167,6 +180,7 @@ def for_api(event: dict) -> dict:
         out["full"] = keep_full(out["image"])
         out["image"] = media.data_url(media.webp(out["image"]), "image/webp")
     if "video" in out:
+        out["file"] = keep_clip(out["video"])
         out["video"] = media.data_url(out["video"], "video/mp4")
     return out
 
