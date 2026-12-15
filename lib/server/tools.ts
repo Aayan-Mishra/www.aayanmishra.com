@@ -9,7 +9,7 @@ import { searchBlog } from "./blog-search";
 import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
-import { odysseyReady, proReady, xlReady } from "./odyssey";
+import { odysseyReady, proReady, qualityReady, xlReady } from "./odyssey";
 
 type Json = Record<string, unknown>;
 
@@ -251,15 +251,14 @@ function generateImageSchema() {
             description: "image when they asked for a picture, video when they asked for a video, clip or animation, either when they didn't say.",
           },
         }),
-        ...(xl && {
-          model: { type: "string", description: 'Only if the visitor names an OdysseyXL version, e.g. "2.0". Leave it out otherwise.' },
-        }),
         ...(xl &&
           pro && {
             mode: {
               type: "string",
-              enum: ["odysseyxl", "pro"],
-              description: "Only if the visitor names OdysseyXL or Odyssey Pro. Leave it out otherwise, so they can choose in the card.",
+              enum: qualityReady() ? ["odysseyxl", "pro", "quality"] : ["odysseyxl", "pro"],
+              description: qualityReady()
+                ? "Only if the visitor names a mode: odysseyxl, pro (Odyssey Pro, or its fast mode) or quality (Odyssey Pro's quality mode: a landscape video redrawn at 2K). Leave it out otherwise, so they can choose in the card."
+                : "Only if the visitor names OdysseyXL or Odyssey Pro. Leave it out otherwise, so they can choose in the card.",
             },
           }),
       },

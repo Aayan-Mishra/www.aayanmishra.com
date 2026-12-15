@@ -96,6 +96,57 @@ export async function callSpace(
   }
 }
 
+/** Downloads a file a Space serves (`/gradio_api/file=...`), with the token: Odyssey Pro's Space is private. */
+export async function fetchSpaceFile(
+  base: string | undefined,
+  path: string,
+  options: Options & { maxBytes: number },
+): Promise<{ bytes: ArrayBuffer } | { error: GradioFailure | "gone" }> {
+  const { base: url, headers, timeout, sig } = setup(base, options);
+  if (!url) return { error: "not_connected" };
+  try {
+    const res = await fetch(`${url}${path}`, { headers: { Authorization: headers.Authorization ?? "" }, signal: sig });
+    if (res.status === 404 || res.status === 403) return { error: "gone" };
+    if (!res.ok) return { error: "failed" };
+    if (Number(res.headers.get("content-length") ?? 0) > options.maxBytes) return { error: "failed" };
+    const bytes = await res.arrayBuffer();
+    return bytes.byteLength > options.maxBytes ? { error: "failed" } : { bytes };
+  } catch {
+    return { error: timeout.aborted ? "timeout" : "failed" };
+  }
+}
+
+/** Uploads a file to a Space for a later call to use, and returns the path Gradio keeps it at. */
+export async function uploadToSpace(
+  base: string | undefined,
+  bytes: ArrayBuffer,
+  name: string,
+  type: string,
+  options: Options,
+): Promise<{ path: string } | { error: GradioFailure }> {
+  const { base: url, headers, timeout, sig } = setup(base, options);
+  if (!url) return { error: "not_connected" };
+  try {
+    const form = new FormData();
+    form.append("files", new Blob([bytes], { type }), name);
+    const res = await fetch(`${url}/gradio_api/upload`, {
+      method: "POST",
+      headers: { ...(headers.Authorization && { Authorization: headers.Authorization }) },
+      body: form,
+      signal: sig,
+    });
+    if (!res.ok) {
+      console.error(`[${options.tag}] upload: HTTP ${res.status}`);
+      return { error: res.status === 401 || res.status === 403 || res.status === 404 ? "not_connected" : "failed" };
+    }
+    const paths = (await res.json()) as unknown;
+    const path = Array.isArray(paths) && typeof paths[0] === "string" ? paths[0] : "";
+    return path ? { path } : { error: "failed" };
+  } catch {
+    return { error: timeout.aborted ? "timeout" : "failed" };
+  }
+}
+
 /**
  * Queues `api` on the Space and returns without waiting for it, for jobs that outlast a request
  * (Odyssey Pro's videos): the Space keeps the result for another call to collect. Never read the

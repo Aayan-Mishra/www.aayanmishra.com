@@ -12,7 +12,8 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
-  // Odyssey Pro's videos play from blob: URLs made in the page (components/chat/image-store.ts)
+  // Odyssey Pro's videos play from blob: URLs made in the page (components/chat/image-store.ts), and
+  // their 2K versions through this site (app/api/odyssey/video)
   "media-src 'self' blob:",
   "font-src 'self'",
   `connect-src 'self'${isDev ? " ws:" : ""}`,

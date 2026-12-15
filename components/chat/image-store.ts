@@ -3,9 +3,10 @@
 // while one is being made (components/chat/message.tsx).
 //
 // OdysseyXL makes an image in one request to /api/odyssey. Odyssey Pro runs as a job on its Space:
-// one request starts it, then the card checks on it every few seconds until it's done.
+// one request starts it, then the card checks on it every few seconds until it's done. Odyssey Pro
+// (quality) then shows that video while the OdysseyXL Space redraws it at 2K, and swaps it in.
 
-import type { Aspect, ImageRequest, Made, Mode, ProStatus } from "@/lib/server/odyssey";
+import type { Aspect, ImageRequest, Made, Mode, ProStatus, UpscaleStatus } from "@/lib/server/odyssey";
 
 type ProStage = "waiting" | "planning" | "drawing" | "checking" | "fixing" | "filming";
 const STAGES: ProStage[] = ["waiting", "planning", "drawing", "checking", "fixing", "filming"];
@@ -24,8 +25,14 @@ export type Job =
       checks?: string[];
       fixing?: string[];
     }
-  | { phase: "done"; made: Made }
+  | { phase: "done"; made: Made; upscale?: Upscale }
   | { phase: "error"; mode: Mode; error: string; retry: boolean; resting?: string };
+
+/** Odyssey Pro (quality)'s 2K pass, once its video is showing */
+export type Upscale =
+  | { status: "starting" | "waiting" | "upscaling"; started: number }
+  | { status: "done" }
+  | { status: "error"; error: string; retry: boolean };
 
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
@@ -92,11 +99,55 @@ function fail(id: string, mode: Mode, out: Record<string, unknown>) {
   });
 }
 
+/** how often to check on a 2K upscale, and when to give up on it (it should take well under 20 minutes) */
+const UPSCALE_CHECK_MS = 10_000;
+const UPSCALE_GIVE_UP_MS = 45 * 60_000;
+
+/** Has the finished video `made` redrawn at 2K, showing it meanwhile. Does nothing if that's under way. */
+export async function upscale(id: string, made: Made) {
+  const current = jobs.get(id);
+  if (!made.upscale || (current?.phase === "done" && current.upscale && current.upscale.status !== "error")) return;
+  const started = Date.now();
+  const at = (upscale: Upscale, next: Made = made) => set(id, { phase: "done", made: next, upscale });
+  const stop = (out: Record<string, unknown>) =>
+    at({
+      status: "error",
+      error: typeof out.error === "string" ? out.error : "It couldn't be upscaled just now.",
+      retry: out.retry !== false,
+    });
+  at({ status: "starting", started });
+  try {
+    const queued = await post({ action: "upscale", file: made.upscale.file, prompt: made.prompt, ticket: made.upscale.ticket });
+    if (typeof queued.job !== "string") return stop(queued);
+    let missed = 0;
+    while (Date.now() - started < UPSCALE_GIVE_UP_MS) {
+      await sleep(UPSCALE_CHECK_MS);
+      const out = (await post({ action: "upscale-poll", job: queued.job, ticket: queued.ticket })) as UpscaleStatus | Record<string, unknown>;
+      if (out.status === "done") {
+        const d = out as Extract<UpscaleStatus, { status: "done" }>;
+        // the 2K clip plays through the site (app/api/odyssey/video); the fast one is let go
+        if (made.src.startsWith("blob:")) URL.revokeObjectURL(made.src);
+        return at({ status: "done" }, { ...made, src: d.src, width: d.width || made.width, height: d.height || made.height });
+      }
+      if (out.status === "error") return stop(out);
+      if (out.status !== "waiting" && out.status !== "upscaling") {
+        if (++missed >= MAX_MISSED_CHECKS) return stop({ error: "Lost track of the 2K upscale. Try again in a minute.", retry: true });
+        continue;
+      }
+      missed = 0;
+      at({ status: out.status, started });
+    }
+    stop({ error: "The 2K upscale is taking much longer than usual.", retry: true });
+  } catch {
+    stop({ error: "Couldn't reach the site for the 2K upscale.", retry: true });
+  }
+}
+
 /** Makes what step `id` asked for, in `mode`. Does nothing if it's already being made. */
 export async function make(id: string, mode: Mode, request: ImageRequest, ticket: string) {
   if (isMaking(id)) return;
   const started = Date.now();
-  set(id, { phase: "making", mode, started, ...(mode === "pro" && { status: "waiting" as const }) });
+  set(id, { phase: "making", mode, started, ...(mode !== "odysseyxl" && { status: "waiting" as const }) });
   try {
     if (mode === "odysseyxl") {
       const out = await post({ action: "xl", request, ticket });
@@ -105,7 +156,7 @@ export async function make(id: string, mode: Mode, request: ImageRequest, ticket
       return;
     }
 
-    const queued = await post({ action: "pro", request, ticket });
+    const queued = await post({ action: "pro", request, ticket, ...(mode === "quality" && { quality: true }) });
     if (typeof queued.job !== "string") return fail(id, mode, queued);
     let status: ProStage = "waiting";
     let checks: string[] = [];
@@ -113,7 +164,13 @@ export async function make(id: string, mode: Mode, request: ImageRequest, ticket
     while (Date.now() - started < GIVE_UP_MS) {
       await sleep(CHECK_MS[status]);
       const out = (await post({ action: "poll", job: queued.job, ticket: queued.ticket })) as ProStatus | Record<string, unknown>;
-      if (out.status === "done") return set(id, { phase: "done", made: playable((out as { made: Made }).made) });
+      if (out.status === "done") {
+        const made = playable((out as { made: Made }).made);
+        set(id, { phase: "done", made });
+        // quality: the video shows now, and the 2K version replaces it when it's ready
+        if (mode === "quality" && made.upscale) void upscale(id, made);
+        return;
+      }
       if (out.status === "error") return fail(id, mode, out);
       if (!STAGES.includes(out.status as ProStage)) {
         // the check itself failed: the job may well still be running

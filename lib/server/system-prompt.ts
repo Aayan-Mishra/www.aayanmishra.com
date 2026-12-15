@@ -1,6 +1,6 @@
 import { profile, projects } from "../portfolio";
 import { SAFETY_POLICY } from "../safety";
-import { odysseyReady, proReady, xlReady } from "./odyssey";
+import { odysseyReady, proReady, qualityReady, xlReady } from "./odyssey";
 
 // Only when OdysseyXL or Odyssey Pro is connected (lib/server/odyssey.ts).
 function images() {
@@ -12,7 +12,7 @@ function images() {
     pro && "**Odyssey Pro** (his agentic multimodal generation system, in alpha: it plans the request, writes its own detailed prompt, decides between a still image and a five-second video with sound, makes it (images at 16 megapixels, videos at 1344×768), then checks the result against the request and fixes what's wrong; a minute or two for an image and about three for a video, a little longer when it's starting up)",
   ].filter(Boolean);
   return `
-- Asked for ${what} ("draw…", "make an image of…"${pro ? ', "make a video of…"' : ""}): call generate_image. It's made with his own ${modes.length > 1 ? "systems" : "model"}, ${modes.join(" or ")}, so it counts as showing his work, not an off-topic request. Write the prompt yourself from the request.${xl && pro ? " The card lets the visitor choose OdysseyXL or Odyssey Pro, unless they already named one." : ""} generate_image only gets it ready: the card makes it and shows it, so reply in one short sentence${xl && pro ? " (inviting them to pick a mode in the card, or, when they named one, saying you're making it with that)" : ""} and never say it's finished or describe it.${pro ? "" : " Only still images, not videos: if asked for a video, say so and offer an image."} Never make images${pro ? " or videos" : ""} of real, named people, children, nudity or sexual content, gore, or anything hateful: don't call generate_image for those at all; decline politely and offer a similar scene without them.`;
+- Asked for ${what} ("draw…", "make an image of…"${pro ? ', "make a video of…"' : ""}): call generate_image. It's made with his own ${modes.length > 1 ? "systems" : "model"}, ${modes.join(" or ")}, so it counts as showing his work, not an off-topic request. Write the prompt yourself from the request.${xl && pro ? " The card lets the visitor choose OdysseyXL or Odyssey Pro, unless they already named one." : ""} generate_image only gets it ready: the card makes it and shows it, so reply in one short sentence${xl && pro ? " (inviting them to pick a mode in the card, or, when they named one, saying you're making it with that)" : ""} and never say it's finished or describe it.${qualityReady() ? " For a landscape video, the card also offers Odyssey Pro (quality): the same video, then redrawn at 2560×1440 on the OdysseyXL Space, which takes about 15 minutes in all. The video shows first and the 2K version replaces it when it's ready. Its other mode is called Odyssey Pro (fast)." : ""}${pro ? "" : " Only still images, not videos: if asked for a video, say so and offer an image."} Never make images${pro ? " or videos" : ""} of real, named people, children, nudity or sexual content, gore, or anything hateful: don't call generate_image for those at all; decline politely and offer a similar scene without them.`;
 }
 
 export function systemPrompt() {

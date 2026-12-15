@@ -18,7 +18,14 @@ export const RESERVE_SECONDS = (() => {
 
 /** About how much of the allowance a job uses, measured on the Spaces with room for a fix or a cold start
  *  (a second on the full GPU counts twice, so filming dominates a video). */
-export const COST = { xl: 20, proImage: 160, proVideo: 360 } as const;
+export const COST = {
+  xl: 20,
+  proImage: 160,
+  proVideo: 360,
+  /** a 2K upscale books up to 15 minutes on the full GPU (spaces/odysseyxl, UPSCALE_SECONDS), counted
+   *  twice, and ZeroGPU won't start it with less than that left; not yet measured, so the whole booking */
+  upscale: 1800,
+} as const;
 
 type Allowance = { left: number; resetsAt: number | null };
 

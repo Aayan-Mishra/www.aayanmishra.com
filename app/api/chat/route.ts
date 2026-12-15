@@ -284,12 +284,13 @@ export async function POST(req: Request) {
             // The image card makes it afterwards (the visitor may pick a mode first): this only gets it ready.
             if (name === "generate_image") {
               // keeps the GPU time held back for Aayan out of visitors' reach (lib/server/gpu-budget.ts)
-              const [pro, xl, back] = await Promise.all([
+              const [pro, xl, quality, back] = await Promise.all([
                 visitorsMay(args.kind === "image" ? COST.proImage : COST.proVideo),
                 visitorsMay(COST.xl),
+                visitorsMay(COST.proVideo + COST.upscale),
                 backIn(),
               ]);
-              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)), budget: { pro, xl, back } });
+              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)), budget: { pro, xl, quality, back } });
               const { args: a, label, doneLabel, result, forModel, meta } = ready;
               send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });

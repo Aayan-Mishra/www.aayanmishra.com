@@ -9,7 +9,7 @@ import { ImageViewer } from "../ui/image-viewer";
 import { ease } from "../ui/primitives";
 import { paintNoise } from "../ui/term-art";
 import { useProjectOpener } from "../project-modal";
-import { clearJob, getJob, make, subscribeJobs, type Job } from "./image-store";
+import { clearJob, getJob, make, subscribeJobs, upscale, type Job } from "./image-store";
 import { SleepingCard, SleepingComputer } from "./sleeping-computer";
 
 const RATIOS: Record<Aspect, number> = { square: 1, portrait: 832 / 1216, landscape: 1216 / 832 };
@@ -23,6 +23,12 @@ function ready(result: unknown): Ready | null {
 }
 
 const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how: string; alpha?: boolean }> = {
+  quality: {
+    name: "Odyssey Pro (quality)",
+    what: () => "2K video with sound · about 15 minutes",
+    how: "The same video, redrawn at 2560×1440",
+    alpha: true,
+  },
   odysseyxl: {
     name: "OdysseyXL",
     what: () => "Photoreal image · a few seconds",
@@ -36,6 +42,8 @@ const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how
     alpha: true,
   },
 };
+
+const ORDER: Mode[] = ["odysseyxl", "pro", "quality"];
 
 /** "OdysseyXL 2.0" when a version was asked for */
 const xlName = (model?: string) => {
@@ -89,7 +97,7 @@ export function ImageCard({ step }: { step: Step }) {
   const made = job?.phase === "done" ? job.made : null;
   const making = job?.phase === "making" ? job : null;
   const kind = made?.kind ?? making?.kind ?? (r.request.kind === "video" ? "video" : "image");
-  const aspect: Aspect = making?.aspect ?? r.request.aspect ?? (making?.mode === "pro" ? "landscape" : "square");
+  const aspect: Aspect = making?.aspect ?? r.request.aspect ?? (making && making.mode !== "odysseyxl" ? "landscape" : "square");
   const ratio = made?.width && made.height ? made.width / made.height : (kind === "video" ? VIDEO_RATIOS : RATIOS)[aspect];
 
   return (
@@ -135,7 +143,7 @@ function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode:
         {r.request.prompt}
       </p>
       <div role="group" aria-label="Choose a mode" className="mt-3 grid gap-2 sm:grid-cols-2">
-        {r.modes.map((m) => (
+        {[...r.modes].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((m) => (
           <button
             key={m}
             type="button"
@@ -143,7 +151,7 @@ function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode:
             className="rounded-xl border border-border px-3 py-2.5 text-left transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-foreground/40 focus-visible:outline-none"
           >
             <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-              {m === "odysseyxl" ? xlName(r.request.model) : MODES[m].name}
+              {m === "odysseyxl" ? xlName(r.request.model) : m === "pro" && r.modes.includes("quality") ? "Odyssey Pro (fast)" : MODES[m].name}
               {MODES[m].alpha && (
                 <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 font-normal text-muted-foreground">Alpha</span>
               )}
@@ -212,18 +220,24 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
   const making = job?.phase === "making" ? job : null;
   const failed = job?.phase === "error" ? job : null;
   const working = !made && !failed;
+  // Odyssey Pro (quality): its video is showing while the 2K version is made
+  const up = job?.phase === "done" ? job.upscale : undefined;
+  const upscaling = up && "started" in up ? up : null;
 
-  // new noise 12 times a second while it's being made, and the seconds since it started
+  // new noise 12 times a second while it's being made, and the seconds since it (or its 2K pass) started
   useEffect(() => {
     const canvas = noise.current;
     if (canvas) paintNoise(canvas);
-    if (!working) return;
-    const id = setInterval(() => {
-      if (canvas && !still) paintNoise(canvas);
-      setNow(Date.now());
-    }, 1000 / 12);
+    if (!working && !upscaling) return;
+    const id = setInterval(
+      () => {
+        if (working && canvas && !still) paintNoise(canvas);
+        setNow(Date.now());
+      },
+      working ? 1000 / 12 : 1000,
+    );
     return () => clearInterval(id);
-  }, [working, still]);
+  }, [working, upscaling, still]);
 
   // the noise clears as the picture arrives
   useEffect(() => {
@@ -235,10 +249,11 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
   const elapsed = making ? Math.max(0, Math.floor((now - making.started) / 1000)) : 0;
   const raw = made?.prompt ?? making?.prompt;
   const prompt = raw && readable(raw);
-  const pro = (made?.mode ?? making?.mode ?? failed?.mode) === "pro";
-  const name = made ? (made.mode === "pro" ? "Odyssey Pro" : made.model) : "";
+  const pro = (made?.mode ?? making?.mode ?? failed?.mode ?? "odysseyxl") !== "odysseyxl";
+  const name = made ? (made.mode !== "odysseyxl" ? "Odyssey Pro" : made.model) : "";
   const ext = made?.kind === "video" ? "mp4" : "webp";
-  const filename = made ? `${made.mode === "pro" ? "odyssey-pro" : "odysseyxl"}-${made.seed || made.kind}.${ext}` : "";
+  const filename = made ? `${made.mode !== "odysseyxl" ? "odyssey-pro" : "odysseyxl"}-${made.seed || made.kind}.${ext}` : "";
+  const upElapsed = upscaling ? Math.max(0, Math.floor((now - upscaling.started) / 1000)) : 0;
 
   return (
     <motion.div initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease }}>
@@ -260,6 +275,7 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
         )}
         {made?.kind === "video" && (
           <motion.video
+            key={made.src}
             src={made.src}
             aria-label={made.prompt}
             autoPlay
@@ -300,6 +316,15 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
             className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 tabular-nums backdrop-blur-sm"
           >
             {progress(making, r)} · {clock(elapsed)}
+          </span>
+        )}
+        {upscaling && (
+          <span
+            role="status"
+            className="absolute top-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white/90 tabular-nums backdrop-blur-sm"
+          >
+            {upscaling.status === "upscaling" ? "Upscaling to 2K" : upscaling.status === "waiting" ? "Waiting for the 2K upscaler" : "Sending it to the 2K upscaler"}{" "}
+            · {clock(upElapsed)}
           </span>
         )}
       </div>
@@ -359,10 +384,28 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
               )}
             </p>
           )}
+          {up?.status === "error" && made && (
+            <p role="alert" className="leading-5">
+              Couldn&apos;t make the 2K version. {up.error} This is the {made.width}×{made.height} one.
+              {up.retry && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={() => void upscale(id, made)}
+                    className="font-medium text-foreground underline-offset-2 hover:underline"
+                  >
+                    Try 2K again
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           {made && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium text-foreground">{name}</span>
-              {made.mode === "pro" && <span className="rounded-full border border-border px-1.5 text-[10px] leading-4">Alpha</span>}
+              {made.mode !== "odysseyxl" && <span className="rounded-full border border-border px-1.5 text-[10px] leading-4">Alpha</span>}
+              {up?.status === "done" && <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 tabular-nums">2K</span>}
               {made.seed > 0 && (
                 <>
                   <span className="text-subtle">·</span>
@@ -419,7 +462,7 @@ function Frame({ id, r, job, ratio, still }: { id: string; r: Ready; job: Job | 
             <>
               <span className="text-white/90">{made.prompt}</span>
               <br />
-              {made.mode === "pro" ? "Odyssey Pro" : made.model}
+              {made.mode !== "odysseyxl" ? "Odyssey Pro" : made.model}
               {made.seed > 0 ? ` · seed ${made.seed}` : ""}
               {made.full && (
                 <>

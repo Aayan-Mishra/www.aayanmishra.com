@@ -37,6 +37,15 @@ const PRO_LIMITS = [
 ];
 const proHits = new Map<string, number[]>();
 
+// Odyssey Pro (quality): a video, then a 2K upscale that uses a large share of the day's GPU time.
+const QUALITY_LIMITS = [{ windowMs: 60 * 60_000, max: 2 }];
+const qualityHits = new Map<string, number[]>();
+const UPSCALE_LIMITS = [
+  { windowMs: 60_000, max: 1 },
+  { windowMs: 60 * 60_000, max: 3 },
+];
+const upscaleHits = new Map<string, number[]>();
+
 // Checks on a running job, every few seconds while it works: free for the GPU, but each is a request.
 const POLL_LIMITS = [{ windowMs: 60_000, max: 40 }];
 const pollHits = new Map<string, number[]>();
@@ -72,6 +81,12 @@ export const allowImage = (visitor: string) => check(imageHits, IMAGE_LIMITS, vi
 
 /** True if this visitor may start another Odyssey Pro job now. */
 export const allowPro = (visitor: string) => check(proHits, PRO_LIMITS, visitor);
+
+/** True if this visitor may start an Odyssey Pro (quality) video now. */
+export const allowQuality = (visitor: string) => check(qualityHits, QUALITY_LIMITS, visitor);
+
+/** True if this visitor may start a 2K upscale now. */
+export const allowUpscale = (visitor: string) => check(upscaleHits, UPSCALE_LIMITS, visitor);
 
 /** True if this visitor may check on a job again now. */
 export const allowPoll = (visitor: string) => check(pollHits, POLL_LIMITS, visitor);

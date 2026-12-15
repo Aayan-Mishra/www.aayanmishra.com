@@ -8,16 +8,18 @@
 // Pictures and videos come back as data URLs and go only to the browser.
 
 import { randomBytes } from "node:crypto";
-import { ODYSSEY, ODYSSEY_PRO } from "../ai-config";
-import { callSpace, startSpaceJob, type GradioFailure } from "./gradio";
+import { ODYSSEY, ODYSSEY_PRO, ODYSSEY_UPSCALE } from "../ai-config";
+import { callSpace, fetchSpaceFile, startSpaceJob, uploadToSpace, type GradioFailure } from "./gradio";
 import { sign, verify } from "./tickets";
 
 export type Aspect = "square" | "portrait" | "landscape";
 /** "either": the visitor didn't say, so Odyssey Pro decides (OdysseyXL only makes images) */
 export type Kind = "image" | "video" | "either";
-export type Mode = "odysseyxl" | "pro";
+/** "quality" is Odyssey Pro's video, then redrawn at 2K by the upscaler on the OdysseyXL Space */
+export type Mode = "odysseyxl" | "pro" | "quality";
 
-/** What Bloom asked for: the prompt it wrote, the shape, image or video, and an OdysseyXL version. */
+/** What Bloom asked for: the prompt it wrote, the shape, and image or video. (`model` is from when the
+ *  OdysseyXL Space had several versions; it's no longer offered, and the Space ignores it.) */
 export type ImageRequest = { prompt: string; aspect?: Aspect; kind: Kind; model?: string };
 
 /** What a generate_image step sends the browser. `mode` is set when there's nothing to choose. */
@@ -44,7 +46,17 @@ export type Made = {
   /** Odyssey Pro images only: the full-size original (16 MP) on the Space, kept there for a day. `src` is
    *  a copy at most 2048 px wide, since the original is too big to pass through here. */
   full?: string;
+  /** Odyssey Pro videos only: the clip on its Space and a ticket to have it upscaled to 2K */
+  upscale?: { file: string; ticket: string };
 };
+
+/** Where a 2K upscale is, as the card shows it. `src` plays the 2K clip through this site
+ *  (app/api/odyssey/video/route.ts), since the OdysseyXL Space is private. */
+export type UpscaleStatus =
+  | { status: "waiting" | "upscaling" }
+  | { status: "done"; src: string; width: number; height: number; seconds: number }
+  | ({ status: "error" } & Failed)
+  | { status: "unreachable" };
 
 /** Something that went wrong, as the card shows it: `retry` offers "Try again". */
 /** `resting` says when GPU time is back, if that's why: the card shows its sleeping computer. */
@@ -65,8 +77,14 @@ export type ProStatus =
 export const xlReady = () => !!process.env.ODYSSEY_SPACE_URL;
 export const proReady = () => !!process.env.ODYSSEY_PRO_SPACE_URL;
 export const odysseyReady = () => xlReady() || proReady();
+/** Odyssey Pro (quality) needs both Spaces, and is switched on with ODYSSEY_QUALITY=on once it's been tried */
+export const qualityReady = () => xlReady() && proReady() && process.env.ODYSSEY_QUALITY === "on";
 
-export const MODE_NAMES: Record<Mode, string> = { odysseyxl: "OdysseyXL", pro: "Odyssey Pro" };
+export const MODE_NAMES: Record<Mode, string> = {
+  odysseyxl: "OdysseyXL",
+  pro: "Odyssey Pro (fast)",
+  quality: "Odyssey Pro (quality)",
+};
 
 // MiniMax H3's licence (which Odyssey Pro runs on) doesn't cover the US, the EU, the UK or South Korea,
 // so visitors there get OdysseyXL instead, and the Odyssey Pro Space is never asked.
@@ -91,7 +109,7 @@ export const PRO_UNAVAILABLE = "Sorry! But Odyssey Pro isn't available in your l
 
 const ASPECTS: Aspect[] = ["square", "portrait", "landscape"];
 const KINDS: Kind[] = ["image", "video", "either"];
-const MODES: Mode[] = ["odysseyxl", "pro"];
+const MODES: Mode[] = ["odysseyxl", "pro", "quality"];
 /** how long the visitor has to pick a mode */
 const MAKE_TTL_MS = 2 * 60 * 60_000;
 
@@ -140,7 +158,7 @@ const NOTICES = new RegExp(
 export const withoutNotices = (reply: string) => reply.replace(NOTICES, "");
 
 /** Whether each mode may start today without eating into the GPU time held back for Aayan, and when it's back. */
-export type Budget = { pro: boolean; xl: boolean; back: string };
+export type Budget = { pro: boolean; xl: boolean; quality?: boolean; back: string };
 
 export function startImage(args: Record<string, unknown>, { proAllowed = true, budget }: { proAllowed?: boolean; budget?: Budget } = {}) {
   const { mode: asked, ...request } = imageRequest(args);
@@ -158,7 +176,15 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
   const video = request.kind === "video";
   const thing = video ? "a video" : "an image";
   const labels = { label: `Writing ${thing} prompt`, doneLabel: `Wrote ${thing} prompt` };
-  const modes = MODES.filter((m) => (m === "odysseyxl" ? xlOpen && !video : proReady() && proOpen));
+  // quality redraws a 1344×768 clip at 2560×1440, so it's for landscape videos only
+  const landscape = !request.aspect || request.aspect === "landscape";
+  const modes = MODES.filter((m) =>
+    m === "odysseyxl"
+      ? xlOpen && !video
+      : m === "pro"
+        ? proReady() && proOpen
+        : qualityReady() && proOpen && video && landscape && (budget?.quality ?? true),
+  );
 
   if (!request.prompt || !modes.length) {
     const resting = !!budget && ((proReady() && proAllowed && !budget.pro) || (xlReady() && !budget.xl));
@@ -177,12 +203,12 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
   const preferred = asked ?? (request.model ? "odysseyxl" : undefined);
   const mode = modes.length === 1 ? modes[0] : preferred && modes.includes(preferred) ? preferred : undefined;
   const ticket = sign("make", requestFields(request), MAKE_TTL_MS);
-  const takes = mode === "odysseyxl" ? "a few seconds" : "about a minute";
+  const takes = mode === "odysseyxl" ? "a few seconds" : mode === "quality" ? "several minutes (a video, then 2K)" : "about a minute";
   const note = notice
     ? `The card is making it now as a still image with OdysseyXL, which takes ${takes}. The visitor has already been told: "${notice}" Don't repeat or reword that, and don't mention their location or GPU time. In one short sentence, say it'll be ready in a few seconds.`
     : mode
       ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**. ${NOTHING_ROUTED}`
-      : `The card is asking the visitor to choose OdysseyXL or Odyssey Pro, and nothing is made until they do. Both are open for this one. In one short sentence, invite them to pick a mode in the card. ${NOTHING_ROUTED}`;
+      : `The card is asking the visitor to choose ${modes.map((m) => MODE_NAMES[m]).join(" or ")}, and nothing is made until they do. All of them are open for this one. In one short sentence, invite them to pick a mode in the card. ${NOTHING_ROUTED}`;
 
   return {
     ...labels,
@@ -200,7 +226,7 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
 
 // --- Making it (app/api/odyssey/route.ts) --------------------------------------------------------
 
-type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable" | "resting";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable" | "resting" | "warming" | "gone";
 
 const FAILURES: Record<Failure, string> = {
   not_connected: "It isn't connected on this site right now.",
@@ -214,12 +240,14 @@ const FAILURES: Record<Failure, string> = {
   expired: "This request has expired. Ask Bloom again.",
   unavailable: "Odyssey Pro isn't available in your location.",
   resting: "It has used today's GPU time. Try again tomorrow.",
+  warming: "The 2K upscaler is still getting ready. Try again later.",
+  gone: "That video is no longer on the Space, so it can't be upscaled. Ask Bloom again.",
 };
 
 export const failed = (why: Failure, message?: string, resting?: string): Failed => ({
   error: message || FAILURES[why],
   ...(why === "resting" && resting && { resting }),
-  retry: !["unsafe", "bad_request", "expired", "unavailable", "resting"].includes(why),
+  retry: !["unsafe", "bad_request", "expired", "unavailable", "resting", "gone"].includes(why),
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -273,7 +301,7 @@ export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ ma
 }
 
 /** Queues an Odyssey Pro job, and returns its id with a ticket for checking on it. */
-export async function startPro(r: ImageRequest, signal: AbortSignal): Promise<{ job: string; ticket: string } | Failed> {
+export async function startPro(r: ImageRequest, signal: AbortSignal, quality = false): Promise<{ job: string; ticket: string } | Failed> {
   const job = randomBytes(16).toString("hex");
   const want = r.kind === "either" ? "auto" : r.kind;
   const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, "start", [r.prompt, want, r.aspect ?? "", -1, job], {
@@ -282,11 +310,16 @@ export async function startPro(r: ImageRequest, signal: AbortSignal): Promise<{ 
     tag: "odyssey-pro",
   });
   if ("error" in queued) return failed(queued.error);
-  return { job, ticket: sign("poll", [job], ODYSSEY_PRO.jobTtlMs) };
+  return { job, ticket: sign("poll", quality ? [job, "quality"] : [job], ODYSSEY_PRO.jobTtlMs) };
 }
 
-export const signedJob = (job: unknown, ticket: unknown) =>
-  typeof job === "string" && /^[0-9a-f]{32}$/.test(job) && verify(ticket, "poll", [job]) ? job : null;
+/** The job, if the ticket is this route's; `quality` says the visitor picked Odyssey Pro (quality). */
+export function signedJob(job: unknown, ticket: unknown): { job: string; quality: boolean } | null {
+  if (typeof job !== "string" || !/^[0-9a-f]{32}$/.test(job)) return null;
+  if (verify(ticket, "poll", [job])) return { job, quality: false };
+  if (verify(ticket, "poll", [job, "quality"])) return { job, quality: true };
+  return null;
+}
 
 const PRO_FAILURES: Record<string, Failure> = {
   unsafe_prompt: "unsafe",
@@ -296,7 +329,7 @@ const PRO_FAILURES: Record<string, Failure> = {
 };
 
 /** Where an Odyssey Pro job is. */
-export async function proStatus(job: string, signal: AbortSignal): Promise<ProStatus> {
+export async function proStatus(job: string, signal: AbortSignal, quality = false): Promise<ProStatus> {
   const called = await callSpace(process.env.ODYSSEY_PRO_SPACE_URL, "result", [job], {
     signal,
     timeoutMs: ODYSSEY_PRO.pollTimeoutMs,
@@ -338,6 +371,9 @@ export async function proStatus(job: string, signal: AbortSignal): Promise<ProSt
           checks: checksOf(out.checks),
           fixed: num(out.fixed),
           ...(kind === "image" && fullUrl(out.full) && { full: fullUrl(out.full) }),
+          ...(quality && kind === "video" && clipPath(out.file) && {
+            upscale: { file: clipPath(out.file)!, ticket: sign("upscale", [clipPath(out.file)!, prompt], ODYSSEY_UPSCALE.ticketTtlMs) },
+          }),
         },
       };
     }
@@ -347,4 +383,82 @@ export async function proStatus(job: string, signal: AbortSignal): Promise<ProSt
       return { status: "error", ...failed(why, why === "unsafe" || out.error === "no_plan" ? str(out.message) : undefined) };
     }
   }
+}
+
+// --- 2K upscaling (Odyssey Pro (quality)) ---------------------------------------------------------
+
+const CLIP_PATH = /^\/gradio_api\/file=\/[A-Za-z0-9_/.-]+\/[A-Za-z0-9_-]{24,}\.mp4$/;
+
+/** A clip path a Space gave, if it's one of its own kept clips. */
+function clipPath(path: unknown): string | undefined {
+  const p = str(path);
+  return CLIP_PATH.test(p) && !p.includes("..") ? p : undefined;
+}
+
+/** The clip and prompt the browser sent back, if they're exactly what an Odyssey Pro job made. */
+export const signedUpscale = (file: unknown, prompt: unknown, ticket: unknown) =>
+  typeof file === "string" && typeof prompt === "string" && clipPath(file) === file && verify(ticket, "upscale", [file, prompt])
+    ? { file, prompt }
+    : null;
+
+/** A 2K clip's path on the OdysseyXL Space, if the ticket is one this site handed out for it. */
+export const signedVideo = (path: unknown, ticket: unknown) =>
+  typeof path === "string" && clipPath(path) === path && verify(ticket, "video", [path]) ? path : null;
+
+export const signedUpscaleJob = (job: unknown, ticket: unknown) =>
+  typeof job === "string" && /^[0-9a-f]{32}$/.test(job) && verify(ticket, "upscale-poll", [job]) ? job : null;
+
+/** Passes an Odyssey Pro clip to the OdysseyXL Space and starts its 2K upscale. */
+export async function startUpscale(file: string, prompt: string, signal: AbortSignal): Promise<{ job: string; ticket: string } | Failed> {
+  const clip = await fetchSpaceFile(process.env.ODYSSEY_PRO_SPACE_URL, file, {
+    signal,
+    timeoutMs: ODYSSEY_UPSCALE.fetchTimeoutMs,
+    tag: "odyssey-pro",
+    maxBytes: ODYSSEY_UPSCALE.maxBytes,
+  });
+  if ("error" in clip) return failed(clip.error);
+  const uploaded = await uploadToSpace(process.env.ODYSSEY_SPACE_URL, clip.bytes, "odyssey-pro.mp4", "video/mp4", {
+    signal,
+    timeoutMs: ODYSSEY_UPSCALE.uploadTimeoutMs,
+    tag: "odysseyxl",
+  });
+  if ("error" in uploaded) return failed(uploaded.error);
+  const job = randomBytes(16).toString("hex");
+  const video = { path: uploaded.path, meta: { _type: "gradio.FileData" } };
+  const queued = await startSpaceJob(process.env.ODYSSEY_SPACE_URL, "upscale_start", [video, prompt, -1, job], {
+    signal,
+    timeoutMs: ODYSSEY_UPSCALE.startTimeoutMs,
+    tag: "odysseyxl",
+  });
+  if ("error" in queued) return failed(queued.error);
+  return { job, ticket: sign("upscale-poll", [job], ODYSSEY_UPSCALE.jobTtlMs) };
+}
+
+const UPSCALE_FAILURES: Record<string, Failure> = {
+  not_ready: "warming",
+  unsafe_prompt: "unsafe",
+  unsafe_video: "unsafe",
+  bad_request: "bad_request",
+  quota: "quota",
+};
+
+/** Where a 2K upscale is. */
+export async function upscaleStatus(job: string, signal: AbortSignal): Promise<UpscaleStatus> {
+  const called = await callSpace(process.env.ODYSSEY_SPACE_URL, "upscale_result", [job], {
+    signal,
+    timeoutMs: ODYSSEY_UPSCALE.pollTimeoutMs,
+    tag: "odysseyxl",
+  });
+  if ("error" in called) return called.error === "quota" ? { status: "error", ...failed("quota") } : { status: "unreachable" };
+  const out = (called.output ?? {}) as Record<string, unknown>;
+  if (out.status === "waiting" || out.status === "upscaling") return { status: out.status };
+  if (out.status === "done") {
+    const path = clipPath(out.video);
+    if (!path) return { status: "error", ...failed("failed") };
+    const ticket = sign("video", [path], ODYSSEY_UPSCALE.videoTtlMs);
+    const src = `/api/odyssey/video?f=${encodeURIComponent(path)}&t=${encodeURIComponent(ticket)}`;
+    return { status: "done", src, width: num(out.width), height: num(out.height), seconds: num(out.seconds) };
+  }
+  const why = UPSCALE_FAILURES[str(out.error)] ?? "failed";
+  return { status: "error", ...failed(why, why === "unsafe" ? str(out.message) : undefined) };
 }
