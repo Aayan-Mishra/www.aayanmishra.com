@@ -8,12 +8,15 @@
 // Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
 // being signed in and let in. The ticket ties a job to the person who started it. Each person also has a
 // daily share of the GPU time (lib/server/gpu-share.ts): starting something books it, and a finished job
-// gives back what it didn't use.
+// gives back what it didn't use. Every limit here is per account and shared by all the server's instances
+// (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there,
+// never fetched again.
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
-import { allowPoll, allowPro } from "@/lib/server/guard";
+import { DONE_HANDOVERS, POLL_LIMITS, PRO_LIMITS } from "@/lib/server/guard";
+import { hitsSoFar, limit } from "@/lib/server/rate-limit";
 import { attach, book, SHARE_SECONDS, settle, shareLeft, unbook } from "@/lib/server/gpu-share";
-import { LIBRARY_LIMIT_BYTES, libraryUsed, myVideo, save2K, saveMade } from "@/lib/server/library";
+import { LIBRARY_LIMIT_BYTES, libraryUsed, myVideo, save2K, savedItem, saveMade } from "@/lib/server/library";
 import {
   fetchUpscaled,
   imageRequest,
@@ -25,7 +28,7 @@ import {
   upscaleOutcome,
 } from "@/lib/server/odyssey";
 import { getAccess } from "@/lib/server/playground-access";
-import { sameOrigin, visitorOf } from "@/lib/server/request";
+import { sameOrigin } from "@/lib/server/request";
 import { storageReady } from "@/lib/server/storage";
 import { sign, verify } from "@/lib/server/tickets";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
@@ -78,7 +81,7 @@ export async function POST(req: Request) {
       const back = await backIn();
       return oops(`Odyssey Pro has used today's GPU time. It's back ${back}.`, false, 200, { resting: back });
     }
-    if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    if (!(await limit("pg-make", me, PRO_LIMITS))) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
     const booked = await book(me, isAdmin, cost);
     if (!booked.ok) return shareRefused(booked.why, me, request.kind === "image" ? "image" : "video");
 
@@ -110,7 +113,7 @@ export async function POST(req: Request) {
     }
     if (!isAdmin && COST.upscale > SHARE_SECONDS)
       return oops(`2K uses about ${Math.ceil(COST.upscale / 60)} min of GPU time, more than your share of ${Math.round(SHARE_SECONDS / 60)} min a day.`, false);
-    if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    if (!(await limit("pg-make", me, PRO_LIMITS))) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
 
     const video = await myVideo(me, id);
     if (!video) return oops("That video couldn't be found in your Library.", false, 404);
@@ -135,12 +138,24 @@ export async function POST(req: Request) {
     const from = typeof body.prompt === "string" && typeof body.seconds === "string" ? { prompt: body.prompt, seconds: body.seconds } : null;
     const twoK = !!job && !!from && verify(body.ticket, "playground-2k", [job, me, from.prompt, from.seconds]);
     if (!job || (!twoK && !verify(body.ticket, "playground-poll", [job, me]))) return json({ status: "error", error: "This one has expired.", retry: false }, 403);
-    if (!allowPoll(visitorOf(req))) return json({ status: "unreachable" }, 429);
+    if (!(await limit("pg-poll", me, POLL_LIMITS))) return json({ status: "unreachable" }, 429);
+
+    // already saved (a page asking again after it finished): from the Library, not the Space
+    try {
+      const item = await savedItem(job);
+      if (item) return json({ status: "done", item });
+    } catch {
+      return json({ status: "unreachable" });
+    }
+    // each hand-over of a finished job carries the whole picture or video
+    const ttl = twoK ? ODYSSEY_UPSCALE.jobTtlMs : ODYSSEY_PRO.jobTtlMs;
+    if ((await hitsSoFar("pg-done", job, ttl)) >= DONE_HANDOVERS) return json({ status: "error", error: "This one has expired.", retry: false }, 403);
 
     if (twoK) {
       const out = await upscaleOutcome(job, req.signal);
       // the upscale runs on the full GPU, so its time counts twice
       if (out.status === "done" || out.status === "error") await settle(job, null, 2);
+      if (out.status === "done") await limit("pg-done", job, [{ windowMs: ttl, max: DONE_HANDOVERS }]);
       if (out.status !== "done") {
         if (out.status === "error") return json({ status: "error", error: out.error, retry: out.retry });
         return json(out.status === "unreachable" ? { status: "unreachable" } : { status: out.status, kind: "video" });
@@ -169,7 +184,10 @@ export async function POST(req: Request) {
         await settle(job, null);
         return json({ status: "error", error: out.error, retry: out.retry });
       case "done":
-        await settle(job, out.made.gpuSeconds, out.made.kind === "video" ? 2 : 1);
+        await Promise.all([
+          settle(job, out.made.gpuSeconds, out.made.kind === "video" ? 2 : 1),
+          limit("pg-done", job, [{ windowMs: ttl, max: DONE_HANDOVERS }]),
+        ]);
         return savedReply(await saveMade(me, job, out.made, req.signal));
     }
   }

@@ -12,6 +12,10 @@ function key() {
   return secret ? createHash("sha256").update(`bloom-image-ticket\n${secret}`).digest() : fallback;
 }
 
+/** `value` scrambled with the site's own key: the same value always gives the same text, but it can't be
+ *  turned back (rate limits count IP addresses and accounts this way, so they're never stored as they are). */
+export const scramble = (value: string) => createHmac("sha256", key()).update(`scramble\n${value}`).digest("base64url").slice(0, 32);
+
 const mac = (purpose: string, fields: string[], expires: number) =>
   createHmac("sha256", key()).update(JSON.stringify([purpose, expires, ...fields])).digest("base64url");
 

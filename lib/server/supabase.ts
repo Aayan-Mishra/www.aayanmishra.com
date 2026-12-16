@@ -18,6 +18,16 @@ export function supabaseEnv() {
   return url && key ? { url, key } : null;
 }
 
+/** How the session cookies are set: only the server reads them (pages never talk to Supabase), so no
+ *  script on a page can, only over HTTPS once the site is live, and not sent along with requests that
+ *  start on other sites, apart from following a link here. */
+export const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+};
+
 /** A client acting as whoever is signed in (from their cookies). Make a new one for each request. In a
  *  page it can't save refreshed sessions: proxy.ts does that before the page runs. */
 export async function supabase() {
@@ -25,6 +35,7 @@ export async function supabase() {
   if (!env) throw new Error("Supabase isn't set up (SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY)");
   const store = await cookies();
   return createServerClient(env.url, env.key, {
+    cookieOptions: COOKIE_OPTIONS,
     cookies: {
       getAll: () => store.getAll(),
       setAll(list) {

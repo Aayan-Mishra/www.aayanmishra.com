@@ -6,10 +6,21 @@
 //   { action: "pro", request, ticket, quality: true }  Odyssey Pro (quality): the video, as "pro", and then
 //   { action: "upscale", file, prompt, ticket }  passes the finished clip to the 2K upscaler -> { job, ticket } | { error, retry }
 //   { action: "upscale-poll", job, ticket }      where the upscale is                       -> UpscaleStatus
-// The tickets (lib/server/tickets.ts) keep it to prompts Bloom wrote and jobs this route started.
+// The tickets (lib/server/tickets.ts) keep it to prompts Bloom wrote and jobs this route started. Each
+// ticket can only start something a few times, a finished job is handed over a few times at most, and
+// every limit is shared by all the server's instances (lib/server/rate-limit.ts).
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
-import { allowImage, allowPoll, allowPro, allowQuality, allowUpscale } from "@/lib/server/guard";
+import {
+  DONE_HANDOVERS,
+  IMAGE_LIMITS,
+  POLL_LIMITS,
+  PRO_LIMITS,
+  QUALITY_LIMITS,
+  TICKET_STARTS,
+  UPSCALE_LIMITS,
+} from "@/lib/server/guard";
+import { hitsSoFar, limit } from "@/lib/server/rate-limit";
 import {
   failed,
   makeXL,
@@ -26,6 +37,7 @@ import {
   xlReady,
 } from "@/lib/server/odyssey";
 import { sameOrigin, visitorOf } from "@/lib/server/request";
+import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
 
 export const maxDuration = 60;
 
@@ -58,7 +70,8 @@ export async function POST(req: Request) {
           const back = await backIn();
           return json(failed("resting", `OdysseyXL has used today's GPU time. It's back ${back}.`, back));
         }
-        if (!allowImage(visitor)) return json(failed("limited"), 429);
+        if (!(await limit("xl", visitor, IMAGE_LIMITS))) return json(failed("limited"), 429);
+        if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
         const made = await makeXL(request, req.signal);
         if ("made" in made) started(COST.xl);
         return json(made);
@@ -74,7 +87,8 @@ export async function POST(req: Request) {
         const back = await backIn();
         return json(failed("resting", `Odyssey Pro has used today's GPU time. It's back ${back}.`, back));
       }
-      if (!(quality ? allowQuality(visitor) : allowPro(visitor))) return json(failed("limited"), 429);
+      if (!(await limit(quality ? "quality" : "pro", visitor, quality ? QUALITY_LIMITS : PRO_LIMITS))) return json(failed("limited"), 429);
+      if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
       const job = await startPro(quality ? { ...request, aspect: "landscape" } : request, req.signal, quality);
       if ("job" in job) started(cost);
       return json(job);
@@ -82,10 +96,14 @@ export async function POST(req: Request) {
     case "poll": {
       const signed = signedJob(body.job, body.ticket);
       if (!signed) return json({ status: "error", ...failed("expired") }, 403);
-      if (!allowPoll(visitor)) return json({ status: "unreachable" }, 429);
+      if (!(await limit("poll", visitor, POLL_LIMITS))) return json({ status: "unreachable" }, 429);
+      if ((await hitsSoFar("done", signed.job, ODYSSEY_PRO.jobTtlMs)) >= DONE_HANDOVERS) return json({ status: "error", ...failed("expired") }, 403);
       const out = await proStatus(signed.job, req.signal, signed.quality);
-      // only the Playground counts GPU time for each person
-      if (out.status === "done") delete out.made.gpuSeconds;
+      if (out.status === "done") {
+        await limit("done", signed.job, [{ windowMs: ODYSSEY_PRO.jobTtlMs, max: DONE_HANDOVERS }]);
+        // only the Playground counts GPU time for each person
+        delete out.made.gpuSeconds;
+      }
       return json(out);
     }
     case "upscale": {
@@ -96,7 +114,9 @@ export async function POST(req: Request) {
         const back = await backIn();
         return json(failed("resting", `The 2K upscaler has used today's GPU time. It's back ${back}.`, back));
       }
-      if (!allowUpscale(visitor)) return json(failed("limited"), 429);
+      if (!(await limit("upscale", visitor, UPSCALE_LIMITS))) return json(failed("limited"), 429);
+      if (!(await limit("upscale-ticket", String(body.ticket), [{ windowMs: ODYSSEY_UPSCALE.ticketTtlMs, max: 2 }])))
+        return json(failed("expired"), 403);
       const job = await startUpscale(clip.file, clip.prompt, req.signal);
       if ("job" in job) started(COST.upscale);
       return json(job);
@@ -104,7 +124,7 @@ export async function POST(req: Request) {
     case "upscale-poll": {
       const job = signedUpscaleJob(body.job, body.ticket);
       if (!job) return json({ status: "error", ...failed("expired") }, 403);
-      if (!allowPoll(visitor)) return json({ status: "unreachable" }, 429);
+      if (!(await limit("poll", visitor, POLL_LIMITS))) return json({ status: "unreachable" }, 429);
       return json(await upscaleStatus(job, req.signal));
     }
     default:

@@ -77,6 +77,18 @@ export async function myLibrary(): Promise<{ items: LibraryItem[]; used: number 
   return { items: rows.map(itemOf), used: rows.reduce((n, r) => n + r.bytes, 0) };
 }
 
+/** What job `job` saved to the signed-in person's Library, if it's there already. */
+export async function savedItem(job: string): Promise<LibraryItem | null> {
+  const db = await supabase();
+  const { data, error } = await db
+    .from("playground_items")
+    .select("id, job, kind, type, prompt, width, height, seconds, bytes, made_at")
+    .eq("job", job)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? itemOf(data as Row) : null;
+}
+
 /** How much of the signed-in person's Library is used. */
 export async function libraryUsed() {
   const db = await supabase();

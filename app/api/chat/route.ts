@@ -8,7 +8,8 @@
 import { IMAGE_DATA_URL, LIMITS, type ChatEvent, type ChatRequest, type ChatTurn } from "@/lib/chat-protocol";
 import { RESPECT_WARNING, type EndReason } from "@/lib/safety";
 import { hasProvider, LlmError, streamCompletion, type ChatMessage } from "@/lib/server/llm";
-import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
+import { CHAT_LIMITS, endedReason, markEnded, PHOTO_LIMITS } from "@/lib/server/guard";
+import { limit } from "@/lib/server/rate-limit";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
 import { backIn, COST, visitorsMay } from "@/lib/server/gpu-budget";
@@ -122,8 +123,9 @@ export async function POST(req: Request) {
   if (saved) return new Response(replaySaved(saved), { headers: NDJSON_HEADERS });
 
   const visitor = visitorOf(req);
-  if (!allow(visitor)) return errorJson(429, "You're sending messages quickly. Give it a minute and try again.");
-  if (body.image && !allowPhoto(visitor)) return errorJson(429, "You've sent a lot of photos. Give it a few minutes and try again.");
+  if (!(await limit("chat", visitor, CHAT_LIMITS))) return errorJson(429, "You're sending messages quickly. Give it a minute and try again.");
+  if (body.image && !(await limit("photo", visitor, PHOTO_LIMITS)))
+    return errorJson(429, "You've sent a lot of photos. Give it a few minutes and try again.");
 
   if (!hasProvider()) {
     console.error("[chat] no AI provider key is set (GROQ_API_KEY or CLOUDFLARE_API_TOKEN)");

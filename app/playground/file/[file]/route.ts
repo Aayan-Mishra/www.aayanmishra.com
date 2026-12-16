@@ -2,10 +2,13 @@
 // folder in Supabase Storage (lib/server/library.ts). The folder comes from their checked session, never
 // from the address, and it's read as them, so Supabase itself refuses anyone else's files too. Videos
 // come in parts, as browsers ask for them. ?download=1 saves it instead of showing it, and for a picture
-// ?full=1 gives its 16 MP original (or the copy, if the original wasn't kept).
+// ?full=1 gives its 16 MP original (or the copy, if the original wasn't kept). Each account may fetch only
+// so many files a minute and an hour (lib/server/guard.ts), since each one is read from Supabase.
 
+import { FILE_LIMITS } from "@/lib/server/guard";
 import { fileName, pathFor } from "@/lib/server/library";
 import { signedInSession } from "@/lib/server/playground-access";
+import { limit } from "@/lib/server/rate-limit";
 import { getFile } from "@/lib/server/storage";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -15,6 +18,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ file: st
   if (!me) return notFound();
   const found = pathFor(me.id, file);
   if (!found) return notFound();
+  if (!(await limit("pg-file", me.id, FILE_LIMITS)))
+    return new Response("Too many requests", { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
 
   const url = new URL(req.url);
   const range = req.headers.get("range");
