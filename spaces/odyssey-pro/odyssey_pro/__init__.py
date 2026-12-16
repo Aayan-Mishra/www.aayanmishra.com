@@ -7,5 +7,5 @@ asked for, and fixes what's wrong, all from quantised GGUFs on one GPU. See agen
 from .agent import Steps, run
 from .errors import Refused
 
-__version__ = "0.2.0"
+__version__ = "0.2.2"
 __all__ = ["Refused", "Steps", "run"]

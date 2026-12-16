@@ -32,10 +32,15 @@ A request runs as a background job, because a video takes minutes: longer than m
           [{"status": "done", "kind", "aspect", "prompt", "image": "data:image/webp;base64,..." (a copy at
             most 2048 px on its longest side) and "full": "/gradio_api/file=..." (the full-size original,
             kept a day) or "video": "data:video/mp4;base64,...", "seed", "width", "height" (full size), "seconds",
-            "checks": [{"item", "ok", "note", "fixed"}], "fixed": n}]
+            "checks": [{"item", "ok", "note", "fixed"}], "fixed": n, "timings": [{"step", "seconds"}]}]
+              "timings": how long each step took, waiting for the GPU included
           [{"status": "error", "error": "unsafe_prompt" | "unsafe_image" | "bad_request" | "no_plan" |
             "too_large" | "quota" | "failed", "message": "..."}]
        "checks" is empty if checking didn't work that time; for a video it's about the opening frame.
+
+  POST /gradio_api/call/memory  {"data": []}
+       -> [{"memory": "...", "warm": {...}}]: how much is in memory, and the latest batch of model files
+          read into it ahead of the GPU steps (odyssey_pro/runtime.py, Warmer)
 
   Each POST returns {"event_id": "..."}; GET /gradio_api/call/<api>/<event_id> streams server-sent
   events, and the "complete" event's data is the one-item list above. Jobs are kept for 30 minutes,
@@ -49,6 +54,7 @@ import secrets
 import tempfile
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import gradio as gr
@@ -58,7 +64,7 @@ import bench_api
 import odyssey_pro
 from odyssey_pro import agent, h3, media, qwen
 from odyssey_pro.errors import Refused
-from odyssey_pro.runtime import setup
+from odyssey_pro.runtime import Warmer, memory_note, setup
 
 # ZeroGPU sizes and time limits. `large` is half an RTX Pro 6000 (48 GB); `xlarge` is all of it
 # (96 GB) and uses the daily allowance twice as fast. Only time used counts against the allowance, so
@@ -85,6 +91,10 @@ FULL_MAX_FILES = 300
 
 RT = setup()
 media.load_safety()
+# Reads the models into memory ahead of the GPU steps, so they don't spend GPU time reading from disk:
+# everything now, then what each job needs as it starts (odyssey_pro/runtime.py)
+WARM = Warmer()
+WARM.warm("startup", RT.picture_files() + RT.video_files())
 
 
 # --- GPU steps -----------------------------------------------------------------------------------
@@ -124,6 +134,25 @@ def film_one(prompt, width, height, seed, out, start):
 
 
 STEPS = agent.Steps(plan=plan_gpu, draw=draw_one, check=check_gpu, film=film_one)
+
+
+def timed(steps: agent.Steps, timings: list[dict]) -> agent.Steps:
+    """`steps`, adding how long each call took to `timings`."""
+    def wrap(name, fn):
+        def call(*args):
+            started = time.perf_counter()
+            try:
+                return fn(*args)
+            finally:
+                timings.append({"step": name, "seconds": round(time.perf_counter() - started, 2)})
+        return call
+    return replace(steps, plan=wrap("plan", steps.plan), draw=wrap("draw", steps.draw),
+                   check=wrap("check", steps.check), film=wrap("film", steps.film))
+
+
+def warm_for(job: str, want: str) -> None:
+    """Reads what a job is about to need into memory: a picture's models, and a video's when it asks for one."""
+    WARM.warm(f"job {job[:6]}", RT.picture_files() + (RT.video_files() if want == "video" else []))
 
 
 # --- Jobs ----------------------------------------------------------------------------------------
@@ -202,8 +231,18 @@ def start_api(request, want, aspect, seed, job, megapixels=16) -> dict:
         if job in jobs:
             return {"status": "error", "error": "bad_request", "message": "That job already exists."}
         jobs[job] = {"status": "planning", "updated": time.time()}
+    warm_for(job, str(want or ""))
+    timings: list[dict] = []
+    filming_warmed = str(want or "") == "video"
     try:
-        for event in agent.run(STEPS, request, want, aspect, seed, megapixels=megapixels):
+        for event in agent.run(timed(STEPS, timings), request, want, aspect, seed, megapixels=megapixels):
+            if event.get("kind") == "video" and not filming_warmed:  # "auto" turned out to be a video
+                WARM.warm(f"job {job[:6]} films", RT.video_files())
+                filming_warmed = True
+            if event["status"] == "done":
+                event = {**event, "timings": list(timings)}
+                print(f"[job] {job[:6]} {event['kind']} in {event['seconds']:.0f}s: "
+                      + ", ".join(f"{t['step']} {t['seconds']:.1f}s" for t in timings), flush=True)
             set_job(job, **for_api(event))
     except Refused as e:
         set_job(job, status="error", error=e.code, message=e.message)
@@ -212,6 +251,10 @@ def start_api(request, want, aspect, seed, job, megapixels=16) -> dict:
         set_job(job, status="error", **failure(e))
     with jobs_lock:
         return {"status": jobs[job]["status"]}  # the result itself comes from `result`
+
+
+def memory_api() -> dict:
+    return {"memory": memory_note(), "warm": WARM.last}
 
 
 def result_api(job) -> dict:
@@ -250,6 +293,7 @@ def checklist(checks: list[dict]) -> str:
 
 def make_ui(request, want, aspect):
     """The demo: runs the loop and shows each stage as it happens."""
+    WARM.warm("demo", RT.picture_files() + (RT.video_files() if want == "Video" else []))
     try:
         for event in agent.run(STEPS, request, WANTS.get(want, "auto"), aspect):
             status = event["status"]
@@ -306,7 +350,7 @@ with gr.Blocks(title="Odyssey Pro") as demo:
         api_job = gr.Textbox(label="job")
         api_megapixels = gr.Number(label="megapixels", precision=0, value=16)
         api_out = gr.JSON(label="result")
-        start_go, result_go = gr.Button(), gr.Button()
+        start_go, result_go, memory_go = gr.Button(), gr.Button(), gr.Button()
         # Never clicked. At startup ZeroGPU looks for @spaces.GPU functions among Gradio's own handlers,
         # and the loop reaches these four only indirectly, so they're wired up here as well.
         gpu_text, gpu_number, gpu_image, gpu_list = gr.Textbox(), gr.Number(precision=0), gr.Image(), gr.JSON()
@@ -314,6 +358,7 @@ with gr.Blocks(title="Odyssey Pro") as demo:
     # a few at once: each job waits for the GPU step it needs, and planning and checking are quick
     start_go.click(start_api, [api_request, api_want, api_aspect, api_seed, api_job, api_megapixels], api_out, api_name="start", concurrency_limit=3)
     result_go.click(result_api, [api_job], api_out, api_name="result", concurrency_limit=8)
+    memory_go.click(memory_api, None, api_out, api_name="memory", concurrency_limit=2)
     plan_go.click(plan_gpu, [api_request, api_want, api_aspect], gpu_text, api_visibility="private")
     check_go.click(check_gpu, [gpu_image, gpu_list, gpu_text], gpu_text, api_visibility="private")
     image_go.click(image_gpu, [gpu_text, gpu_number, gpu_number, gpu_number], gpu_image, api_visibility="private")

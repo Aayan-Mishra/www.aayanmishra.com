@@ -19,7 +19,7 @@ import urllib.request
 from PIL import Image
 
 from . import prompts
-from .runtime import Runtime
+from .runtime import Runtime, memory_note
 
 # Qwen's settings for answering without thinking; the checker runs cooler, since it's judging.
 PLAN_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}
@@ -33,6 +33,7 @@ class Server:
 
     def __init__(self, rt: Runtime, budget: float, tag: str, vision: bool = False):
         self.rt, self.tag, self.vision = rt, tag, vision
+        self.memory = memory_note()
         self.started = time.perf_counter()
         self.deadline = self.started + budget - 5
         self.port = free_port()
@@ -73,7 +74,8 @@ class Server:
         self.log.seek(0)
         gpu = [line for line in self.log.read().splitlines() if re.search(r"cuda|device|offload|mmproj|clip", line, re.I)][:10]
         self.log.seek(0, io.SEEK_END)
-        print(f"[{self.tag}] loaded in {self.loaded - self.started:.1f}s\n  " + "\n  ".join(gpu), flush=True)
+        print(f"[{self.tag}] loaded in {self.loaded - self.started:.1f}s (before it: {self.memory})\n  "
+              + "\n  ".join(gpu), flush=True)
 
     def ask(self, system: str, user: str | list, schema: dict, max_tokens: int, sampling: dict) -> str:
         """One chat turn whose reply must match `schema`. Returns the reply's text."""
