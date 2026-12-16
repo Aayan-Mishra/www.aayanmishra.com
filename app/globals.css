@@ -131,6 +131,37 @@ html.custom-cursor :is(input, textarea, select, [contenteditable="true"]) {
   }
 }
 
+/* Odyssey Playground, while something is being made (components/playground/views.tsx): light passing
+   slowly across its frame, the step it's on, and its progress bar easing forward */
+.making-sweep {
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
+    transparent 80%
+  );
+  animation: making-sweep 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@keyframes making-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.making-pulse {
+  animation: making-pulse 1.6s ease-in-out infinite;
+}
+@keyframes making-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.making-bar {
+  transition: width 1s linear;
+}
+
 /* Dot grid backdrop that fades out toward the edges */
 /* the projects carousel's progress dot (components/classic/projects-section.tsx) */
 @keyframes carousel-fill {
@@ -162,8 +193,15 @@ html.custom-cursor :is(input, textarea, select, [contenteditable="true"]) {
 
 @media (prefers-reduced-motion: reduce) {
   .word-in,
-  .text-shimmer {
+  .text-shimmer,
+  .making-pulse {
     animation: none;
+  }
+  .making-sweep {
+    display: none;
+  }
+  .making-bar {
+    transition: none;
   }
   .text-shimmer {
     color: var(--muted-foreground);

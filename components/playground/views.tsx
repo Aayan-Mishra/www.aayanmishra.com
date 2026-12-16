@@ -113,35 +113,93 @@ function Media({ item, className, autoPlay }: { item: LibraryItem; className?: s
 
 // --- Create ----------------------------------------------------------------------------------------
 
-const STAGE: Record<Stage, string> = {
-  starting: "Starting",
-  waiting: "Waiting for a GPU",
-  making: "Making it",
-  filming: "Filming it",
-  upscaling: "Redrawing it at 2K",
-};
-
+/** the frame at the shape asked for: a square up to 480 px across, a portrait up to 520 px tall */
 const SHAPE: Record<Make["aspect"], string> = {
   auto: "aspect-video",
   landscape: "aspect-video",
-  square: "aspect-square max-h-[480px] mx-auto",
-  portrait: "aspect-[9/16] max-h-[520px] mx-auto",
+  square: "aspect-square mx-auto max-w-[480px]",
+  portrait: "aspect-[9/16] mx-auto max-w-[292px]",
 };
 
+/** About how far along something is, from where it's up to and how long it's been there: it eases
+ *  toward the end of each step and never reaches it, since only "done" finishes. */
+function progress(stage: Stage, inStage: number, video: boolean) {
+  const ease = (from: number, to: number, typicalMs: number) => from + (to - from) * (1 - Math.exp(-inStage / typicalMs));
+  switch (stage) {
+    case "starting":
+    case "waiting":
+      return ease(0.02, 0.08, 20_000);
+    case "making":
+      return video ? ease(0.08, 0.35, 35_000) : ease(0.08, 0.95, 40_000);
+    case "filming":
+      return ease(0.35, 0.95, 110_000);
+    case "upscaling":
+      return ease(0.08, 0.95, 400_000);
+  }
+}
+
+/** What Create shows while something is being made: its frame at the shape asked for, with light passing
+ *  slowly across it, the steps it goes through, and about how far along it is. */
 function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  // when it reached the step it's on
+  const [step, setStep] = useState({ stage: make.stage, at: make.started });
+  if (step.stage !== make.stage) setStep({ stage: make.stage, at: now });
+
   const video = make.madeKind === "video" || make.kind === "video";
+  const steps = make.from ? ["In line", "Redrawing at 2K"] : video ? ["In line", "Setting up", "Filming"] : ["In line", "Drawing"];
+  const at = make.stage === "starting" || make.stage === "waiting" ? 0 : make.stage === "filming" ? 2 : 1;
+  const headline = {
+    starting: "Starting",
+    waiting: "In line for a GPU",
+    making: video ? "Setting up the shot" : make.kind === "auto" && !make.madeKind ? "Getting started" : "Drawing your picture",
+    filming: "Filming your video",
+    upscaling: "Redrawing it at 2K",
+  }[make.stage];
+  const done = progress(make.stage, now - step.at, video);
+  const typical = make.from ? "2K can take 15 min or more" : video ? "about 5 min" : make.kind === "image" ? "about 1½ min" : "1½ to 5 min";
+
   return (
-    <div className={cn("flex w-full flex-col items-center justify-center gap-1.5 bg-muted", SHAPE[make.aspect])}>
-      <p className="text-sm">{STAGE[make.stage]}</p>
-      <p className="font-mono text-[11px] text-subtle tabular-nums">
-        {clock(now - make.started)} ·{" "}
-        {make.from ? "2K can take 15 min or more" : video ? "videos take about 5 min" : make.kind === "image" ? "pictures take about 1½ min" : "1½ to 5 min"}
+    <div className={cn("relative isolate flex w-full flex-col items-center justify-center overflow-hidden bg-foreground/[0.035]", SHAPE[make.aspect])}>
+      <div aria-hidden className="making-sweep absolute inset-0 -z-10" />
+      <p role="status" className="text-sm font-medium">
+        {headline}
       </p>
+      <ol className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 text-xs" aria-label="Steps">
+        {steps.map((label, i) => (
+          <li key={label} className="flex items-center gap-2">
+            {i > 0 && <span aria-hidden className={cn("h-px w-5 sm:w-8", i <= at ? "bg-foreground/40" : "bg-border")} />}
+            <span className={cn("flex items-center gap-1.5", i < at ? "text-muted-foreground" : i === at ? "text-foreground" : "text-subtle")} aria-current={i === at ? "step" : undefined}>
+              {i < at ? (
+                <Check className="size-3" />
+              ) : (
+                <span className={cn("size-1.5 rounded-full", i === at ? "making-pulse bg-foreground" : "bg-subtle/60")} />
+              )}
+              {label}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="absolute inset-x-0 bottom-0 px-4 pb-3">
+        <div className="mb-2 flex justify-between font-mono text-[11px] text-subtle tabular-nums">
+          <span>{clock(now - make.started)}</span>
+          <span>{typical}</span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="About how far along it is"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(done * 100)}
+          className="h-0.5 overflow-hidden rounded-full bg-foreground/10"
+        >
+          <div className="making-bar h-full rounded-full bg-foreground/70" style={{ width: `${done * 100}%` }} />
+        </div>
+      </div>
     </div>
   );
 }

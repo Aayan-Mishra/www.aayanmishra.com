@@ -24,7 +24,7 @@ const SLIDES: { media: string; eyebrow: string; title: string; body: string; cta
     action: "start",
   },
   {
-    media: "village",
+    media: "rooftop-party",
     eyebrow: "VIDEO WITH SOUND",
     title: "Five seconds, with a sound of its own.",
     body: "Ask for a video, or leave it on Auto and Odyssey Pro picks a picture or a video for you.",
@@ -57,7 +57,11 @@ function Banner({ onAction }: { onAction: (a: BannerAction) => void }) {
         const item = byId(s.media);
         return (
           <div key={s.media} aria-hidden={i !== at} className={cn("absolute inset-0 transition-opacity duration-700", i === at ? "opacity-100" : "opacity-0")}>
-            <img src={item.src} alt="" className="size-full object-cover" />
+            {item.video && i === at && !reduce ? (
+              <video src={item.video} poster={item.src} autoPlay muted loop playsInline className="size-full object-cover" />
+            ) : (
+              <img src={item.src} alt="" className="size-full object-cover" />
+            )}
             <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/0" />
             <div className="absolute inset-y-0 left-0 flex max-w-xl flex-col justify-center px-7 sm:px-10">
               <p className="font-mono text-[11px] tracking-[0.25em] text-white/65">{s.eyebrow}</p>
@@ -101,16 +105,19 @@ function Banner({ onAction }: { onAction: (a: BannerAction) => void }) {
   );
 }
 
-const FILTERS: { id: "all" | Skill; label: string }[] = [
+const FILTERS: { id: "all" | "video" | Skill; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "video", label: "Videos" },
   { id: "words", label: "Exact words" },
   { id: "counting", label: "Counting" },
   { id: "position", label: "Where things go" },
   { id: "style", label: "Styles" },
+  { id: "product", label: "Products" },
+  { id: "people", label: "People" },
 ];
 
 function matches(item: Item, filter: string, query: string) {
-  const f = filter === "all" || item.skills.includes(filter as Skill);
+  const f = filter === "all" || (filter === "video" ? !!item.video : item.skills.includes(filter as Skill));
   const q = !query || `${item.title} ${item.request}`.toLowerCase().includes(query.toLowerCase());
   return f && q;
 }
