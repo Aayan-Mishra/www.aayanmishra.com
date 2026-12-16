@@ -3,14 +3,17 @@
 // The prompt bar that floats at the bottom of every Playground page. Sending makes it with Odyssey Pro
 // (components/playground/making.ts) and takes you to Create to watch.
 
-import { ArrowUp, Clock, ImageIcon, RectangleHorizontal, RectangleVertical, Shapes, Square, Video, Wand } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowUp, Clock, ImageIcon, ImageUpscale, RectangleHorizontal, RectangleVertical, Shapes, Square, Video, Wand } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { PICTURE_MP, PICTURE_PIXELS, type Megapixels } from "@/lib/picture-size";
 import { cn } from "@/lib/utils";
+import { Ruler } from "../ui/ruler";
 import { Menu, MenuItem, chip } from "./ui";
 
 export type Kind = "auto" | "image" | "video";
 export type Aspect = "auto" | "landscape" | "square" | "portrait";
-export type Settings = { prompt: string; kind: Kind; aspect: Aspect };
+/** `megapixels` is a picture's size; a video keeps its own */
+export type Settings = { prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels };
 
 const KINDS: Record<Kind, { title: string; note: string; Icon: typeof Wand }> = {
   auto: { title: "Auto", note: "Odyssey Pro picks an image or a video", Icon: Wand },
@@ -96,7 +99,7 @@ export function Composer({
           <ArrowUp className="size-4" />
         </button>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
+      <div className="relative mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
         <Menu
           label="Image or video"
           button={
@@ -151,6 +154,7 @@ export function Composer({
             })
           }
         </Menu>
+        {s.kind !== "video" && <SizeMenu s={s} set={set} />}
         {s.kind === "video" && (
           <span className={cn(chip, "hover:bg-transparent hover:text-muted-foreground")} title="Videos are 5 seconds, with their own sound">
             5 s · with sound
@@ -167,5 +171,68 @@ export function Composer({
         )}
       </div>
     </form>
+  );
+}
+
+/** The picture size chip: opens a ruler to pick 4, 8 or 16 megapixels. On a phone the ruler lines up with
+ *  the prompt bar's left edge, so it fits; on a wider screen it sits above the chip. */
+function SizeMenu({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const pixels = s.aspect === "auto" ? null : PICTURE_PIXELS[s.megapixels][s.aspect];
+  return (
+    <div ref={ref} className="sm:relative">
+      <button
+        ref={button}
+        type="button"
+        aria-label={`Picture size: ${s.megapixels} megapixels`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(chip, open && "bg-muted text-foreground")}
+      >
+        <ImageUpscale className="size-3.5" /> <span className="tabular-nums">{s.megapixels} MP</span>
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Picture size"
+          className="absolute bottom-full left-0 z-30 mb-2 w-[22rem] max-w-full rounded-2xl sm:max-w-none border border-border bg-background px-3 pt-3 pb-2.5 shadow-xl"
+        >
+          <div className="mb-3 flex items-baseline justify-between px-1 text-xs">
+            <span className="font-medium text-foreground">Picture size</span>
+            {pixels && <span className="font-mono text-[11px] text-subtle">{pixels.join(" × ")}</span>}
+          </div>
+          <Ruler
+            stops={PICTURE_MP}
+            value={s.megapixels}
+            onChange={(megapixels) => set({ megapixels })}
+            label="Picture size"
+            show={(mp) => `${mp} MP`}
+            say={(mp) => `${mp} megapixels`}
+            autoFocus
+          />
+          <p className="mt-2.5 px-1 text-[11px] leading-4 text-subtle">
+            Larger pictures take longer to make.{s.kind === "auto" && " If it makes a video, the video keeps its own size."}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

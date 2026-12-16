@@ -2,12 +2,11 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, CircleAlert, ImagePlus, Square, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/chat-protocol";
 import { SAMPLE_PHOTOS } from "@/lib/image-input";
 import { cn } from "@/lib/utils";
 import { ease } from "../ui/primitives";
-import { SizePicker } from "./size-picker";
 
 const placeholders = [
   "Ask anything about Aayan…",
@@ -117,10 +116,7 @@ export function Composer({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  // the photo menu or the picture size ruler, whichever is open
-  const [menu, setMenu] = useState<"photo" | "size" | null>(null);
-  const sizeOpen = useCallback((open: boolean) => setMenu(open ? "size" : null), []);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const [menu, setMenu] = useState(false);
   const [dragging, setDragging] = useState(false);
   const canSend = (value.trim().length > 0 || !!photo) && !busy;
   const imageIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => f.type.startsWith("image/"));
@@ -256,33 +252,30 @@ export function Composer({
             if (file) onPhoto(file);
           }}
         />
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => setMenu((m) => (m === "photo" ? null : "photo"))}
-            aria-label="Add a photo for Stallion"
-            aria-haspopup="menu"
-            aria-expanded={menu === "photo"}
-            title="Add a photo for Stallion"
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-muted hover:text-foreground",
-              menu === "photo" && "bg-muted text-foreground",
-            )}
-          >
-            <ImagePlus className="size-[18px]" />
-          </button>
-          <SizePicker open={menu === "size"} onOpenChange={sizeOpen} />
-        </div>
+        <button
+          type="button"
+          onClick={() => setMenu((m) => !m)}
+          aria-label="Add a photo for Stallion"
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          title="Add a photo for Stallion"
+          className={cn(
+            "grid size-8 shrink-0 place-items-center rounded-full text-subtle transition-colors hover:bg-muted hover:text-foreground",
+            menu && "bg-muted text-foreground",
+          )}
+        >
+          <ImagePlus className="size-[18px]" />
+        </button>
         <AnimatePresence>
-          {menu === "photo" && (
+          {menu && (
             <PhotoMenu
-              onClose={closeMenu}
+              onClose={() => setMenu(false)}
               onUpload={() => {
-                setMenu(null);
+                setMenu(false);
                 fileRef.current?.click();
               }}
               onSample={(src) => {
-                setMenu(null);
+                setMenu(false);
                 onSample(src);
                 ref.current?.focus();
               }}

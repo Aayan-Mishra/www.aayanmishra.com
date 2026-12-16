@@ -35,7 +35,7 @@ const SLIDES: { media: string; eyebrow: string; title: string; body: string; cta
     media: "taxis",
     eyebrow: "YOUR LIBRARY",
     title: "Everything you make is kept.",
-    body: "Saved to your own Library. Pictures download at full size, 16 megapixels.",
+    body: "Saved to your own Library. Pictures download at full size, up to 16 megapixels.",
     cta: "Open your Library",
     action: "library",
   },

@@ -3,6 +3,7 @@
 // Library. Each step reports through `update`.
 
 import type { LibraryItem } from "@/lib/server/library";
+import type { Megapixels } from "@/lib/picture-size";
 import type { Aspect, Kind } from "./composer";
 
 export type Stage = "starting" | "waiting" | "making" | "filming" | "upscaling";
@@ -13,10 +14,10 @@ export type MakeState =
   | { phase: "error"; error: string; retry: boolean };
 
 /** One thing being made (or made), as Create shows it. `from` is the video a 2K redraw starts from. */
-export type Make = { key: string; prompt: string; kind: Kind; aspect: Aspect; started: number; from?: string } & MakeState;
+export type Make = { key: string; prompt: string; kind: Kind; aspect: Aspect; megapixels?: Megapixels; started: number; from?: string } & MakeState;
 
 /** What to start: something new, or a 2K redraw of one of your videos. */
-export type Start = { action: "make"; prompt: string; kind: Kind; aspect: Aspect } | { action: "2k"; id: string };
+export type Start = { action: "make"; prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels } | { action: "2k"; id: string };
 
 type Update = (state: MakeState) => void;
 

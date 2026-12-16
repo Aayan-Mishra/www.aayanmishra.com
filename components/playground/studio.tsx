@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteItem } from "@/app/playground/actions";
 import type { LibraryItem } from "@/lib/server/library";
 import type { Viewer as Person } from "@/lib/server/playground-access";
+import { DEFAULT_MP } from "@/lib/picture-size";
 import { Composer, type Settings } from "./composer";
 import { Explore, type BannerAction } from "./explore";
 import { run, type Make, type MakeState, type Start } from "./making";
@@ -41,7 +42,7 @@ export function Studio({
 }) {
   const [page, setPage] = useState<Page>(start?.q ? "explore" : (start?.page ?? "explore"));
   const [query, setQuery] = useState(start?.q ?? "");
-  const [s, setS] = useState<Settings>({ prompt: "", kind: "auto", aspect: "auto" });
+  const [s, setS] = useState<Settings>({ prompt: "", kind: "auto", aspect: "auto", megapixels: DEFAULT_MP });
   const set = (patch: Partial<Settings>) => setS((old) => ({ ...old, ...patch }));
   const [items, setItems] = useState(library?.items ?? null);
   const [used, setUsed] = useState(library?.used ?? 0);
@@ -103,7 +104,7 @@ export function Studio({
   const cost = needs && (s.kind === "image" ? `about ${needs.image} min` : s.kind === "video" ? `about ${needs.video} min` : `up to ${needs.video} min`);
 
   /** Starts it, showing each step in Create, and adds it to the Library when it's saved. */
-  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "from">, key: string = crypto.randomUUID()) => {
+  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "from">, key: string = crypto.randomUUID()) => {
     const base = { key, ...shown, started: Date.now() };
     const show = (state: MakeState) => setMakes((old) => old.map((m) => (m.key === key ? { ...base, ...state } : m)));
     setMakes((old) => [{ ...base, phase: "making", stage: "starting" }, ...old.filter((m) => m.key !== key)]);
@@ -124,7 +125,8 @@ export function Studio({
   const send = () => {
     const prompt = s.prompt.trim();
     if (!prompt || why) return;
-    begin({ action: "make", prompt, kind: s.kind, aspect: s.aspect }, { prompt, kind: s.kind, aspect: s.aspect });
+    const { kind, aspect, megapixels } = s;
+    begin({ action: "make", prompt, kind, aspect, megapixels }, { prompt, kind, aspect, megapixels });
     set({ prompt: "" });
     go("create");
   };
@@ -146,7 +148,10 @@ export function Studio({
     const m = makes.find((x) => x.key === key);
     if (!m) return;
     if (m.from) begin({ action: "2k", id: m.from }, { prompt: m.prompt, kind: m.kind, aspect: m.aspect, from: m.from }, key);
-    else begin({ action: "make", prompt: m.prompt, kind: m.kind, aspect: m.aspect }, { prompt: m.prompt, kind: m.kind, aspect: m.aspect }, key);
+    else {
+      const { prompt, kind, aspect, megapixels = DEFAULT_MP } = m;
+      begin({ action: "make", prompt, kind, aspect, megapixels }, { prompt, kind, aspect, megapixels }, key);
+    }
   };
   const remove = async (item: LibraryItem) => {
     if (!window.confirm("Delete this from your Library? It can't be undone.")) return;

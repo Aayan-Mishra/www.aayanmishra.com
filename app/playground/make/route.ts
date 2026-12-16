@@ -1,6 +1,7 @@
 // POST /playground/make: makes something with Odyssey Pro for someone let in to the Playground, and saves
 // it to their Library (lib/server/library.ts). Each request is one step, inside Vercel Hobby's 60 seconds:
-//   { action: "make", prompt, kind, aspect }  queues the job       -> { job, ticket } | { error, retry }
+//   { action: "make", prompt, kind, aspect, megapixels }  queues the job (a picture at 4, 8 or 16 MP;
+//                                             16 if not given)     -> { job, ticket } | { error, retry }
 //   { action: "2k", id }                      redraws one of their videos at 2560×1440 (when 2K is on)
 //                                                                  -> { job, ticket } | { error, retry }
 //   { action: "poll", job, ticket }           where that job is    -> { status }, and when it's done,
@@ -35,6 +36,7 @@ import { sameOrigin } from "@/lib/server/request";
 import { storageReady } from "@/lib/server/storage";
 import { sign, verify } from "@/lib/server/tickets";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
+import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
 
 export const maxDuration = 60;
 
@@ -100,7 +102,10 @@ export async function POST(req: Request) {
       return shareRefused(booked.why, me, request.kind === "image" ? "image" : "video");
     }
 
-    const job = await startPro(request, req.signal);
+    // a picture's size; a video keeps its own. The GPU time booked is a 16 MP picture's, the most it can be,
+    // and is settled to what it really used once it's done.
+    const megapixels = request.kind !== "video" && isMegapixels(body.megapixels) ? body.megapixels : DEFAULT_MP;
+    const job = await startPro(request, req.signal, false, megapixels);
     if (!("job" in job)) {
       await unbook(booked.id);
       logEvent(me, "failed", { what, prompt: request.prompt, detail: { error: job.error, when: "starting" } });
@@ -108,7 +113,7 @@ export async function POST(req: Request) {
     }
     await attach(booked.id, job.job);
     started(cost);
-    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { aspect: request.aspect ?? "auto" } });
+    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { aspect: request.aspect ?? "auto", ...(request.kind !== "video" && { megapixels }) } });
     return json({ job: job.job, ticket: sign("playground-poll", [job.job, me], ODYSSEY_PRO.jobTtlMs) });
   }
 

@@ -1,8 +1,7 @@
 // POST /api/odyssey: makes what Bloom's generate_image step asked for, in the mode the visitor picked
 // in the card (components/chat/image-store.ts). Each request is one step, inside Vercel Hobby's 60 seconds:
 //   { action: "xl", request, ticket }   OdysseyXL makes the image (a few seconds)   -> { made } | { error, retry }
-//   { action: "pro", request, ticket, megapixels? }  queues an Odyssey Pro job, a picture at that size
-//                                                     (4, 8 or 16; 16 if not given) -> { job, ticket } | { error, retry }
+//   { action: "pro", request, ticket }  queues an Odyssey Pro job                   -> { job, ticket } | { error, retry }
 //   { action: "poll", job, ticket }     where that job is                            -> ProStatus
 //   { action: "pro", request, ticket, quality: true }  Odyssey Pro (quality): the video, as "pro", and then
 //   { action: "upscale", file, prompt, ticket }  passes the finished clip to the 2K upscaler -> { job, ticket } | { error, retry }
@@ -39,7 +38,6 @@ import {
 } from "@/lib/server/odyssey";
 import { sameOrigin, visitorOf } from "@/lib/server/request";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
-import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
 
 export const maxDuration = 60;
 
@@ -91,9 +89,7 @@ export async function POST(req: Request) {
       }
       if (!(await limit(quality ? "quality" : "pro", visitor, quality ? QUALITY_LIMITS : PRO_LIMITS))) return json(failed("limited"), 429);
       if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
-      // the size a picture is made at; costs are counted at 16 MP, the most it can be
-      const megapixels = !quality && isMegapixels(body.megapixels) ? body.megapixels : DEFAULT_MP;
-      const job = await startPro(quality ? { ...request, aspect: "landscape" } : request, req.signal, quality, megapixels);
+      const job = await startPro(quality ? { ...request, aspect: "landscape" } : request, req.signal, quality);
       if ("job" in job) started(cost);
       return json(job);
     }
