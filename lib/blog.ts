@@ -98,7 +98,7 @@ export { formatDate } from "./blog-date";
 
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-function renderMarkdown(md: string) {
+export function renderMarkdown(md: string) {
   const ids = new Map<string, number>();
   const marked = new Marked({
     gfm: true,

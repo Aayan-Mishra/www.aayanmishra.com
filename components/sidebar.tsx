@@ -250,6 +250,15 @@ export function SidebarPanel({ mode, onModeChange, chat, activeSection, onNaviga
         <p className="flex items-center gap-1.5 px-2 pt-0.5 text-[11px] text-subtle">
           <Zap className="size-3" /> {profile.agent} runs on Groq and Cloudflare
         </p>
+        <p className="flex items-center gap-1.5 px-2 text-[11px] text-subtle">
+          <Link href="/privacy" className="transition-colors hover:text-foreground">
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms" className="transition-colors hover:text-foreground">
+            Terms
+          </Link>
+        </p>
       </div>
     </div>
   );
