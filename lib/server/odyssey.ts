@@ -262,6 +262,21 @@ function fullUrl(path: unknown): string | undefined {
   return base + p;
 }
 
+/** The 16 MP original of an Odyssey Pro picture (`Made.full`), fetched from its Space for the
+ *  Playground's Library. Null if it's gone, too big, or not one of the Space's own pictures. */
+export async function fetchFull(full: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
+  const base = (process.env.ODYSSEY_PRO_SPACE_URL ?? "").replace(/\/+$/, "");
+  const path = full.startsWith(`${base}/`) ? full.slice(base.length) : "";
+  if (!path || fullUrl(path) !== full) return null;
+  const got = await fetchSpaceFile(process.env.ODYSSEY_PRO_SPACE_URL, path, {
+    signal,
+    timeoutMs: ODYSSEY_PRO.fullTimeoutMs,
+    tag: "odyssey-pro",
+    maxBytes: ODYSSEY_PRO.fullMaxBytes,
+  });
+  return "bytes" in got ? got.bytes : null;
+}
+
 /** a short list of short strings from the Space, at most five */
 const strings = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 5).map((x) => x.slice(0, 160)) : [];
@@ -417,7 +432,16 @@ export async function startUpscale(file: string, prompt: string, signal: AbortSi
     maxBytes: ODYSSEY_UPSCALE.maxBytes,
   });
   if ("error" in clip) return failed(clip.error);
-  const uploaded = await uploadToSpace(process.env.ODYSSEY_SPACE_URL, clip.bytes, "odyssey-pro.mp4", "video/mp4", {
+  const started = await startUpscaleOf(clip.bytes, prompt, signal);
+  if (!("job" in started)) return started;
+  return { job: started.job, ticket: sign("upscale-poll", [started.job], ODYSSEY_UPSCALE.jobTtlMs) };
+}
+
+/** Uploads a clip's bytes to the OdysseyXL Space and starts its 2K upscale: for a clip just made
+ *  (startUpscale), or one kept in someone's Playground Library. */
+export async function startUpscaleOf(bytes: ArrayBuffer, prompt: string, signal: AbortSignal): Promise<{ job: string } | Failed> {
+  if (bytes.byteLength > ODYSSEY_UPSCALE.maxBytes) return failed("bad_request");
+  const uploaded = await uploadToSpace(process.env.ODYSSEY_SPACE_URL, bytes, "odyssey-pro.mp4", "video/mp4", {
     signal,
     timeoutMs: ODYSSEY_UPSCALE.uploadTimeoutMs,
     tag: "odysseyxl",
@@ -431,7 +455,7 @@ export async function startUpscale(file: string, prompt: string, signal: AbortSi
     tag: "odysseyxl",
   });
   if ("error" in queued) return failed(queued.error);
-  return { job, ticket: sign("upscale-poll", [job], ODYSSEY_UPSCALE.jobTtlMs) };
+  return { job };
 }
 
 const UPSCALE_FAILURES: Record<string, Failure> = {
@@ -442,8 +466,14 @@ const UPSCALE_FAILURES: Record<string, Failure> = {
   quota: "quota",
 };
 
-/** Where a 2K upscale is. */
-export async function upscaleStatus(job: string, signal: AbortSignal): Promise<UpscaleStatus> {
+/** Where a 2K upscale is, with the finished clip's path on the OdysseyXL Space (kept on the server). */
+export type UpscaleOutcome =
+  | { status: "waiting" | "upscaling" }
+  | { status: "done"; path: string; width: number; height: number; seconds: number }
+  | ({ status: "error" } & Failed)
+  | { status: "unreachable" };
+
+export async function upscaleOutcome(job: string, signal: AbortSignal): Promise<UpscaleOutcome> {
   const called = await callSpace(process.env.ODYSSEY_SPACE_URL, "upscale_result", [job], {
     signal,
     timeoutMs: ODYSSEY_UPSCALE.pollTimeoutMs,
@@ -455,10 +485,29 @@ export async function upscaleStatus(job: string, signal: AbortSignal): Promise<U
   if (out.status === "done") {
     const path = clipPath(out.video);
     if (!path) return { status: "error", ...failed("failed") };
-    const ticket = sign("video", [path], ODYSSEY_UPSCALE.videoTtlMs);
-    const src = `/api/odyssey/video?f=${encodeURIComponent(path)}&t=${encodeURIComponent(ticket)}`;
-    return { status: "done", src, width: num(out.width), height: num(out.height), seconds: num(out.seconds) };
+    return { status: "done", path, width: num(out.width), height: num(out.height), seconds: num(out.seconds) };
   }
   const why = UPSCALE_FAILURES[str(out.error)] ?? "failed";
   return { status: "error", ...failed(why, why === "unsafe" ? str(out.message) : undefined) };
+}
+
+/** Where a 2K upscale is, as Bloom's card shows it. */
+export async function upscaleStatus(job: string, signal: AbortSignal): Promise<UpscaleStatus> {
+  const out = await upscaleOutcome(job, signal);
+  if (out.status !== "done") return out;
+  const ticket = sign("video", [out.path], ODYSSEY_UPSCALE.videoTtlMs);
+  const src = `/api/odyssey/video?f=${encodeURIComponent(out.path)}&t=${encodeURIComponent(ticket)}`;
+  return { status: "done", src, width: out.width, height: out.height, seconds: out.seconds };
+}
+
+/** A finished 2K clip's bytes, from the OdysseyXL Space, for the Playground's Library. */
+export async function fetchUpscaled(path: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
+  if (clipPath(path) !== path) return null;
+  const got = await fetchSpaceFile(process.env.ODYSSEY_SPACE_URL, path, {
+    signal,
+    timeoutMs: ODYSSEY_UPSCALE.keepTimeoutMs,
+    tag: "odysseyxl",
+    maxBytes: ODYSSEY_UPSCALE.keepMaxBytes,
+  });
+  return "bytes" in got ? got.bytes : null;
 }

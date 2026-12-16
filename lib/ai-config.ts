@@ -50,6 +50,10 @@ export const ODYSSEY_UPSCALE = {
   jobTtlMs: 60 * 60_000,
   /** the biggest clip passed on */
   maxBytes: 25 * 2 ** 20,
+  /** fetching a finished 2K clip for the Playground's Library, and the biggest one kept (Supabase
+   *  Storage takes files up to 50 MB) */
+  keepTimeoutMs: 40_000,
+  keepMaxBytes: 48 * 2 ** 20,
   /** how long a finished 2K clip can be played through the site (the Space keeps it for a day), and the
    *  most one request for part of it may take */
   videoTtlMs: 24 * 60 * 60_000,
@@ -63,4 +67,7 @@ export const ODYSSEY_PRO = {
   pollTimeoutMs: 25_000,
   /** how long a job can be checked on; the Space keeps it for 30 minutes */
   jobTtlMs: 30 * 60_000,
+  /** fetching a picture's 16 MP original for the Playground's Library (a few MB) */
+  fullTimeoutMs: 20_000,
+  fullMaxBytes: 40 * 2 ** 20,
 } as const;

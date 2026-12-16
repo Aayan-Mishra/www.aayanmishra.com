@@ -1,0 +1,272 @@
+"use client";
+
+// The frame every signed-in Playground page sits in: the sidebar (search, the pages, the waitlist for
+// admins, today's GPU time, your account), or on a phone a header and a row of pages, around the page.
+// In the Studio (./studio.tsx) the pages switch in place; elsewhere, like the waitlist, they're links back.
+
+import Link from "next/link";
+import { ArrowLeft, ChartColumn, Clock, Compass, Library as LibraryIcon, LogOut, PenLine, Search, Users } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { signOut } from "@/app/playground/actions";
+import { ThemeToggle } from "@/components/ui/primitives";
+import type { Viewer as Person } from "@/lib/server/playground-access";
+import type { GpuLeft } from "@/lib/server/playground-gpu";
+import { cn } from "@/lib/utils";
+import { PlaygroundLogo } from "./logo";
+
+import type { Page } from "./pages";
+
+export type { Page };
+
+export type { GpuLeft };
+
+const PAGES: { id: Page; label: string; Icon: typeof Compass }[] = [
+  { id: "explore", label: "Explore", Icon: Compass },
+  { id: "create", label: "Create", Icon: PenLine },
+  { id: "library", label: "Library", Icon: LibraryIcon },
+  { id: "benchmark", label: "Benchmark", Icon: ChartColumn },
+];
+
+const pageHref = (p: Page) => (p === "explore" ? "/playground" : `/playground?page=${p}`);
+
+function Brand() {
+  return (
+    <Link href="/playground" className="flex items-center gap-2">
+      <PlaygroundLogo className="size-6" />
+      <span className="text-[15px] tracking-tight whitespace-nowrap">
+        <span className="font-semibold">Odyssey</span> <span className="text-muted-foreground">Playground</span>
+      </span>
+    </Link>
+  );
+}
+
+/** Today's shared GPU time: what's left, what each thing uses, and when it fills up again. */
+function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
+  const out = gpu.minutes < gpu.needs.image;
+  return (
+    <div className="rounded-xl border border-border p-3" aria-live="polite">
+      <p className="flex items-center gap-1.5 text-sm font-medium">
+        <Clock className="size-3.5 text-muted-foreground" /> {out ? "Out of GPU for today" : `${gpu.minutes} min of GPU left`}
+      </p>
+      <p className="mt-1.5 text-xs leading-4 text-subtle">
+        Everyone shares it. A picture uses about {gpu.needs.image} min and a video about {gpu.needs.video}. It fills up again {gpu.back}.
+      </p>
+    </div>
+  );
+}
+
+/** Admins: a link to the waitlist, with how many are waiting. */
+function WaitlistLink({ waiting, active, compact }: { waiting: number; active: boolean; compact?: boolean }) {
+  return (
+    <Link
+      href="/playground/admin"
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center transition-colors",
+        compact ? "h-8 shrink-0 gap-1.5 rounded-full px-3 text-sm" : "w-full gap-2.5 rounded-lg px-2.5 py-2 text-sm",
+        active ? "bg-muted text-foreground" : cn("text-muted-foreground hover:text-foreground", !compact && "hover:bg-muted/60"),
+      )}
+    >
+      {!compact && <Users className="size-4 opacity-80" />}
+      Waitlist
+      {waiting > 0 && (
+        <span className={cn("rounded-full bg-foreground px-1.5 font-mono text-[10px] leading-4 text-background tabular-nums", !compact && "ml-auto")}>{waiting}</span>
+      )}
+    </Link>
+  );
+}
+
+function SignOutButton({ className }: { className?: string }) {
+  return (
+    <form action={signOut}>
+      <button
+        type="submit"
+        aria-label="Sign out"
+        title="Sign out"
+        className={cn("flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
+      >
+        <LogOut className="size-4" />
+      </button>
+    </form>
+  );
+}
+
+/** One of the five pages in the nav: a button where pages switch in place, a link elsewhere. */
+function PageLink({ id, here, onPage, className, children }: { id: Page; here: Page | "waitlist"; onPage?: (p: Page) => void; className: (active: boolean) => string; children: React.ReactNode }) {
+  const active = here === id;
+  if (onPage)
+    return (
+      <button type="button" aria-current={active ? "page" : undefined} onClick={() => onPage(id)} className={className(active)}>
+        {children}
+      </button>
+    );
+  return (
+    <Link href={pageHref(id)} aria-current={active ? "page" : undefined} className={className(active)}>
+      {children}
+    </Link>
+  );
+}
+
+export function Shell({
+  viewer,
+  waiting,
+  gpu,
+  here,
+  onPage,
+  query,
+  onQuery,
+  searchRef,
+  mainRef,
+  floating,
+  children,
+}: {
+  viewer: Person;
+  waiting: number;
+  gpu: GpuLeft;
+  /** the page you're on */
+  here: Page | "waitlist";
+  /** switches pages in place; without it, the pages are links to the Studio */
+  onPage?: (p: Page) => void;
+  /** the search box, when it searches in place; without it, searching opens Explore */
+  query?: string;
+  onQuery?: (q: string) => void;
+  searchRef?: React.Ref<HTMLInputElement>;
+  mainRef?: React.Ref<HTMLElement>;
+  /** what floats over the bottom of the page, like the prompt bar */
+  floating?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const search = (
+    <>
+      <Search className="size-4 opacity-70" />
+      <input
+        ref={searchRef}
+        name="q"
+        {...(onQuery ? { value: query ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => onQuery(e.target.value) } : {})}
+        placeholder="Search"
+        aria-label="Search what Odyssey Pro has made"
+        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+      />
+      <kbd className="font-mono text-[10px] text-subtle">⌘K</kbd>
+    </>
+  );
+  // on a phone the pages are a row that scrolls sideways: keep the one you're on in view
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    row.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [here]);
+  const searchBox = "flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted-foreground focus-within:border-border-strong";
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-border md:flex">
+        <div className="px-4 pt-5 pb-4">
+          <Brand />
+          <p className="mt-1 pl-8 font-mono text-[10px] text-subtle">Odyssey Pro · alpha</p>
+        </div>
+        <div className="px-2">
+          {onQuery ? (
+            <label className={searchBox}>{search}</label>
+          ) : (
+            // elsewhere, searching opens Explore with what you typed
+            <form action="/playground" className={searchBox}>
+              {search}
+            </form>
+          )}
+        </div>
+        <nav aria-label="Playground" className="mt-3 space-y-0.5 px-2">
+          {PAGES.map(({ id, label, Icon }) => (
+            <PageLink
+              key={id}
+              id={id}
+              here={here}
+              onPage={onPage}
+              className={(active) =>
+                cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                  active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )
+              }
+            >
+              <Icon className="size-4 opacity-80" />
+              {label}
+            </PageLink>
+          ))}
+          {viewer.isAdmin && <WaitlistLink waiting={waiting} active={here === "waitlist"} />}
+        </nav>
+        <div className="flex-1" />
+        <div className="space-y-2 p-2">
+          {gpu && <GpuTime gpu={gpu} />}
+          <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium uppercase">
+              {viewer.name.slice(0, 1)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{viewer.name}</span>
+              {viewer.email && <span className="block truncate text-[11px] text-subtle">{viewer.email}</span>}
+            </span>
+            <SignOutButton className="size-8 shrink-0" />
+          </div>
+          <div className="flex items-center gap-1">
+            <Link
+              href="/"
+              className="group flex flex-1 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="size-3 transition-transform group-hover:-translate-x-0.5" /> Back to the site
+            </Link>
+            <ThemeToggle className="size-9 shrink-0" />
+          </div>
+          <p className="flex gap-1.5 px-2.5 pb-1 text-[11px] text-subtle">
+            <Link href="/privacy" className="hover:text-foreground">
+              Privacy
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
+          </p>
+        </div>
+      </aside>
+
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 border-b border-border px-4 py-3 md:hidden">
+          <Brand />
+          {gpu && (
+            <span
+              className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-1 font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
+              title={`GPU time left today. It fills up again ${gpu.back}.`}
+            >
+              <Clock className="size-3" /> {gpu.minutes < gpu.needs.image ? "none" : `${gpu.minutes} min`}
+            </span>
+          )}
+          <ThemeToggle className={cn("size-8", !gpu && "ml-auto")} />
+          <SignOutButton className="size-8" />
+        </header>
+        <nav ref={row} aria-label="Playground" className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] md:hidden">
+          {PAGES.map(({ id, label }) => (
+            <PageLink
+              key={id}
+              id={id}
+              here={here}
+              onPage={onPage}
+              className={(active) => cn("flex h-8 shrink-0 items-center rounded-full px-3 text-sm", active ? "bg-muted text-foreground" : "text-muted-foreground")}
+            >
+              {label}
+            </PageLink>
+          ))}
+          {viewer.isAdmin && <WaitlistLink waiting={waiting} active={here === "waitlist"} compact />}
+        </nav>
+
+        <main ref={mainRef} className="flex-1 overflow-y-auto">
+          <div className={cn("mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-8", floating ? "pb-52" : "pb-16")}>{children}</div>
+        </main>
+
+        {floating && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/70 to-transparent px-3 pt-10 pb-3 sm:px-6 sm:pb-5">
+            {floating}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

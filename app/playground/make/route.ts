@@ -1,0 +1,168 @@
+// POST /playground/make: makes something with Odyssey Pro for someone let in to the Playground, and saves
+// it to their Library (lib/server/library.ts). Each request is one step, inside Vercel Hobby's 60 seconds:
+//   { action: "make", prompt, kind, aspect }  queues the job       -> { job, ticket } | { error, retry }
+//   { action: "2k", id }                      redraws one of their videos at 2560×1440 (when 2K is on)
+//                                                                  -> { job, ticket } | { error, retry }
+//   { action: "poll", job, ticket }           where that job is    -> { status }, and when it's done,
+//                                             saves it             -> { status: "done", item }
+// Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
+// being signed in and let in. The ticket ties a job to the person who started it.
+
+import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
+import { allowPoll, allowPro } from "@/lib/server/guard";
+import { LIBRARY_LIMIT_BYTES, libraryUsed, myVideo, save2K, saveMade } from "@/lib/server/library";
+import {
+  fetchUpscaled,
+  imageRequest,
+  proAllowedIn,
+  proReady,
+  proStatus,
+  qualityReady,
+  startPro,
+  startUpscaleOf,
+  upscaleOutcome,
+} from "@/lib/server/odyssey";
+import { getAccess } from "@/lib/server/playground-access";
+import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
+import { storageReady } from "@/lib/server/storage";
+import { sign, verify } from "@/lib/server/tickets";
+import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
+
+export const maxDuration = 60;
+
+const MAX_BODY_CHARS = 4_000;
+/** leave room for at least one more video (or 2K video) before saying the Library is full */
+const ROOM_NEEDED = 25 * 1024 * 1024;
+const ROOM_NEEDED_2K = 50 * 1024 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const oops = (error: string, retry = true, status = 200, extra?: Record<string, unknown>) => json({ error, retry, ...extra }, status);
+
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
+  const text = await req.text();
+  if (text.length > MAX_BODY_CHARS) return json({ error: "Too large." }, 413);
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(text);
+    if (!body || typeof body !== "object") throw new Error();
+  } catch {
+    return json({ error: "Bad request." }, 400);
+  }
+
+  const access = await getAccess();
+  if (access.state !== "in") return oops("Sign in to the Playground again.", false, 401);
+  const me = access.userId;
+
+  if (body.action === "make") {
+    if (!proReady()) return oops("Odyssey Pro isn't connected right now.", false);
+    if (!storageReady()) return oops("The Library isn't set up yet, so nothing can be saved.", false);
+    if (!proAllowedIn(countryOf(req))) return oops("Odyssey Pro isn't available in your location.", false, 403);
+
+    const kind = body.kind === "image" || body.kind === "video" ? body.kind : "either";
+    const request = imageRequest({ prompt: body.prompt, kind, aspect: body.aspect });
+    if (!request.prompt) return oops("Describe what to make first.", false, 400);
+
+    try {
+      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED)
+        return oops("Your Library is full. Delete a few things to make room.", false);
+    } catch {
+      return oops("Couldn't check your Library. Try again in a minute.");
+    }
+
+    const cost = request.kind === "image" ? COST.proImage : COST.proVideo;
+    if (!(await visitorsMay(cost))) {
+      const back = await backIn();
+      return oops(`Odyssey Pro has used today's GPU time. It's back ${back}.`, false, 200, { resting: back });
+    }
+    if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+
+    const job = await startPro(request, req.signal);
+    if (!("job" in job)) return oops(job.error, job.retry);
+    started(cost);
+    return json({ job: job.job, ticket: sign("playground-poll", [job.job, me], ODYSSEY_PRO.jobTtlMs) });
+  }
+
+  if (body.action === "2k") {
+    if (!qualityReady()) return oops("2K isn't switched on yet.", false);
+    if (!storageReady()) return oops("The Library isn't set up yet, so nothing can be saved.", false);
+    if (!proAllowedIn(countryOf(req))) return oops("Odyssey Pro isn't available in your location.", false, 403);
+    const id = typeof body.id === "string" && UUID.test(body.id) ? body.id : null;
+    if (!id) return oops("Bad request.", false, 400);
+
+    try {
+      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED_2K)
+        return oops("Your Library is too full for a 2K video. Delete a few things to make room.", false);
+    } catch {
+      return oops("Couldn't check your Library. Try again in a minute.");
+    }
+    if (!(await visitorsMay(COST.upscale))) {
+      const back = await backIn();
+      return oops(`There isn't enough GPU time left today for 2K. It's back ${back}.`, false, 200, { resting: back });
+    }
+    if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+
+    const video = await myVideo(me, id);
+    if (!video) return oops("That video couldn't be found in your Library.", false, 404);
+    if (video.width >= 2560) return oops("That one's already 2K.", false);
+    const job = await startUpscaleOf(video.bytes, video.prompt, req.signal);
+    if (!("job" in job)) return oops(job.error, job.retry);
+    started(COST.upscale);
+    // the 2K version is saved with what was asked for and how long it is (signed, sent back with each
+    // check); its size comes from the Space
+    const echo = { prompt: video.prompt, seconds: String(video.seconds) };
+    return json({ job: job.job, ticket: sign("playground-2k", [job.job, me, echo.prompt, echo.seconds], ODYSSEY_UPSCALE.jobTtlMs), echo });
+  }
+
+  if (body.action === "poll") {
+    const job = typeof body.job === "string" && /^[0-9a-f]{32}$/.test(body.job) ? body.job : null;
+    const from = typeof body.prompt === "string" && typeof body.seconds === "string" ? { prompt: body.prompt, seconds: body.seconds } : null;
+    const twoK = !!job && !!from && verify(body.ticket, "playground-2k", [job, me, from.prompt, from.seconds]);
+    if (!job || (!twoK && !verify(body.ticket, "playground-poll", [job, me]))) return json({ status: "error", error: "This one has expired.", retry: false }, 403);
+    if (!allowPoll(visitorOf(req))) return json({ status: "unreachable" }, 429);
+
+    if (twoK) {
+      const out = await upscaleOutcome(job, req.signal);
+      if (out.status !== "done") {
+        if (out.status === "error") return json({ status: "error", error: out.error, retry: out.retry });
+        return json(out.status === "unreachable" ? { status: "unreachable" } : { status: out.status, kind: "video" });
+      }
+      const clip = await fetchUpscaled(out.path, req.signal);
+      if (!clip) return json({ status: "error", error: "It's made, but it couldn't be fetched. Try again.", retry: true });
+      const saved = await save2K(me, job, clip, { prompt: from!.prompt, width: out.width, height: out.height, seconds: out.seconds || Number(from!.seconds) || 0 });
+      return savedReply(saved);
+    }
+
+    const out = await proStatus(job, req.signal);
+    switch (out.status) {
+      case "waiting":
+        return json({ status: "waiting" });
+      case "planning":
+        return json({ status: "making" });
+      case "drawing":
+      case "checking":
+      case "fixing":
+        return json({ status: "making", kind: out.kind });
+      case "filming":
+        return json({ status: "filming", kind: "video" });
+      case "unreachable":
+        return json({ status: "unreachable" });
+      case "error":
+        return json({ status: "error", error: out.error, retry: out.retry });
+      case "done":
+        return savedReply(await saveMade(me, job, out.made, req.signal));
+    }
+  }
+
+  return json({ error: "Bad request." }, 400);
+}
+
+function savedReply(saved: Awaited<ReturnType<typeof saveMade>>) {
+  if ("item" in saved) return json({ status: "done", item: saved.item });
+  return json({
+    status: "error",
+    error: saved.error === "full" ? "It's made, but your Library is full, so it couldn't be saved." : "It's made, but it couldn't be saved. Try again.",
+    retry: saved.error !== "full",
+  });
+}

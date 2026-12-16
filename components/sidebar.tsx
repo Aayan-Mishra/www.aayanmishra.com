@@ -8,6 +8,7 @@ import { profile } from "@/lib/portfolio";
 import { sections, type SectionId } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { Mark } from "./ui/mark";
+import { PlaygroundLogo } from "./playground/logo";
 import { GithubIcon, HuggingFaceIcon, LinkedinIcon, RotatingRole, ThemeSwitch, ThemeToggle, XIcon } from "./ui/primitives";
 
 /** "default" = the AI chat, "regular" = the classic scrolling portfolio */
@@ -245,6 +246,16 @@ export function SidebarPanel({ mode, onModeChange, chat, activeSection, onNaviga
             →
           </span>
         </Link>
+        <Link
+          href="/playground"
+          className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <PlaygroundLogo className="size-[18px] opacity-80" />
+          Odyssey Playground
+          <span className="ml-auto text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true">
+            →
+          </span>
+        </Link>
         <Socials />
         <ThemeSwitch className="mx-0.5" />
         <p className="flex items-center gap-1.5 px-2 pt-0.5 text-[11px] text-subtle">
@@ -304,6 +315,9 @@ export function SidebarRail({
       <div className="flex-1" />
       <Link href={profile.links.blog} aria-label="Blog" title="Blog" className={btn}>
         <NotebookPen className="size-4" />
+      </Link>
+      <Link href="/playground" aria-label="Odyssey Playground" title="Odyssey Playground" className={btn}>
+        <PlaygroundLogo className="size-[18px]" />
       </Link>
       <ThemeToggle className="size-9" />
       <img src={profile.avatar} alt="" className="mt-1 size-8 rounded-full object-cover ring-1 ring-border" />

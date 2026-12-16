@@ -82,6 +82,14 @@ export function started(cost: number) {
   startedSince += cost;
 }
 
+/** Minutes of today's allowance visitors can still use (the reserve held back), and when it comes back;
+ *  null if the allowance can't be read. */
+export async function visitorsLeft(): Promise<{ minutes: number; back: string } | null> {
+  const allowance = await allowanceLeft();
+  if (!allowance) return null;
+  return { minutes: Math.max(0, Math.floor((allowance.left - RESERVE_SECONDS) / 60)), back: await backIn() };
+}
+
 /** When the allowance comes back, in words for a visitor: "in about 5 hours". */
 export async function backIn(): Promise<string> {
   const resetsAt = (await allowanceLeft())?.resetsAt;

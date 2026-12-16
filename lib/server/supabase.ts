@@ -1,0 +1,38 @@
+// Supabase, for Odyssey Playground's sign-in and waitlist. Only the server talks to Supabase: the
+// site's content security policy lets pages fetch from this site alone, and keeping the keys off the
+// page means there's nothing for a visitor to call Supabase with. What people may read or change is
+// enforced in the database itself (supabase/migrations), whoever calls it.
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+
+/** The project's URL and publishable (or legacy anon) key; null if Supabase isn't set up. Accepts the
+ *  names Vercel's Supabase integration uses too. */
+export function supabaseEnv() {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return url && key ? { url, key } : null;
+}
+
+/** A client acting as whoever is signed in (from their cookies). Make a new one for each request. In a
+ *  page it can't save refreshed sessions: proxy.ts does that before the page runs. */
+export async function supabase() {
+  const env = supabaseEnv();
+  if (!env) throw new Error("Supabase isn't set up (SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY)");
+  const store = await cookies();
+  return createServerClient(env.url, env.key, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll(list) {
+        try {
+          list.forEach(({ name, value, options }) => store.set(name, value, options));
+        } catch {
+          // called from a page, which can't set cookies: proxy.ts keeps the session fresh instead
+        }
+      },
+    },
+  });
+}

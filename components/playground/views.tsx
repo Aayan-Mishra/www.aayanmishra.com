@@ -1,0 +1,518 @@
+"use client";
+
+// The Playground's other pages: Create (what you're making now), Library (everything you've made, kept
+// in Supabase: lib/server/library.ts) with the viewer that opens one thing, and Benchmark (how often
+// Odyssey Pro gets things right, from the first benchmark).
+
+import Link from "next/link";
+import { ArrowUpRight, Check, Download, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { LibraryItem } from "@/lib/server/library";
+import { cn } from "@/lib/utils";
+import { BENCH, PROOF, byId, type Item } from "./data";
+import type { Make, Stage } from "./making";
+import { chip } from "./ui";
+
+export function Heading({ title, note, right }: { title: string; note?: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+function Action({
+  children,
+  primary,
+  icon,
+  label,
+  onClick,
+  href,
+}: {
+  children?: React.ReactNode;
+  primary?: boolean;
+  icon?: React.ReactNode;
+  label?: string;
+  onClick?: () => void;
+  href?: string;
+}) {
+  const className = cn(
+    "inline-flex h-8 items-center gap-1.5 rounded-full text-xs font-medium transition-colors",
+    children ? "px-3.5" : "w-8 justify-center",
+    primary ? "bg-foreground text-background hover:opacity-90" : "border border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+  );
+  if (href)
+    return (
+      <a href={href} aria-label={label} title={label} className={className}>
+        {icon}
+        {children}
+      </a>
+    );
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} className={className}>
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+function Tags({ tags }: { tags: string[] }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {tags.map((t) => (
+        <span key={t} className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+          {t}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// --- small helpers ---------------------------------------------------------------------------------
+
+export const megabytes = (bytes: number) => `${bytes < 10 * 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) : Math.round(bytes / 1024 / 1024)} MB`;
+
+function ago(when: string | number) {
+  const s = (Date.now() - new Date(when).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(when).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** A video that can still be redrawn at 2K (2560×1440). */
+export const canTwoK = (item: LibraryItem) => item.kind === "video" && item.width > 0 && item.width < 2560;
+
+function itemTags(item: LibraryItem) {
+  return [
+    item.kind === "video" ? "video" : "image",
+    ...(item.width && item.height ? [`${item.width}×${item.height}`] : []),
+    ...(item.kind === "video" && item.seconds ? [`${Math.round(item.seconds)} s · with sound`] : []),
+    megabytes(item.bytes),
+  ];
+}
+
+/** A picture or video from the Library, at its own shape. */
+function Media({ item, className, autoPlay }: { item: LibraryItem; className?: string; autoPlay?: boolean }) {
+  const style = item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined;
+  return item.kind === "video" ? (
+    <video src={item.src} controls playsInline autoPlay={autoPlay} preload="metadata" style={style} className={cn("w-full bg-black object-contain", className)} />
+  ) : (
+    <img src={item.src} alt={item.prompt} style={style} className={cn("w-full object-contain", className)} />
+  );
+}
+
+// --- Create ----------------------------------------------------------------------------------------
+
+const STAGE: Record<Stage, string> = {
+  starting: "Starting",
+  waiting: "Waiting for a GPU",
+  making: "Making it",
+  filming: "Filming it",
+  upscaling: "Redrawing it at 2K",
+};
+
+const SHAPE: Record<Make["aspect"], string> = {
+  auto: "aspect-video",
+  landscape: "aspect-video",
+  square: "aspect-square max-h-[480px] mx-auto",
+  portrait: "aspect-[9/16] max-h-[520px] mx-auto",
+};
+
+function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const video = make.madeKind === "video" || make.kind === "video";
+  return (
+    <div className={cn("flex w-full flex-col items-center justify-center gap-1.5 bg-muted", SHAPE[make.aspect])}>
+      <p className="text-sm">{STAGE[make.stage]}</p>
+      <p className="font-mono text-[11px] text-subtle tabular-nums">
+        {clock(now - make.started)} ·{" "}
+        {make.from ? "2K can take 15 min or more" : video ? "videos take about 5 min" : make.kind === "image" ? "pictures take about 1½ min" : "1½ to 5 min"}
+      </p>
+    </div>
+  );
+}
+
+function Entry({ request, when, tags, children, actions }: { request: string; when: string; tags: string[]; children: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <article>
+      <div className="flex items-start justify-between gap-4">
+        <p className="text-[15px] leading-6">{request}</p>
+        <time className="shrink-0 pt-1 font-mono text-[11px] text-subtle">{when}</time>
+      </div>
+      <Tags tags={tags} />
+      <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-muted">{children}</div>
+      {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
+    </article>
+  );
+}
+
+export function Create({
+  makes,
+  onRetry,
+  onOpen,
+  onDelete,
+  onTwoK,
+}: {
+  makes: Make[];
+  onRetry: (key: string) => void;
+  onOpen: (item: LibraryItem) => void;
+  onDelete: (item: LibraryItem) => void;
+  /** redraws a video at 2K; missing while 2K is switched off */
+  onTwoK?: (item: LibraryItem) => void;
+}) {
+  const busy = makes.some((m) => m.phase === "making");
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Heading
+        title="Create"
+        note={busy ? "Keep this page open until it's done: it's saved to your Library when it's finished." : "Everything you make is saved to your Library. Only you can see it."}
+      />
+      {makes.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border px-6 py-14 text-center">
+          <p className="text-[15px]">Describe a picture or a video below.</p>
+          <p className="mt-1 text-sm text-muted-foreground">A picture takes about 1½ minutes, and a five-second video with sound about 5.</p>
+        </div>
+      ) : (
+        <div className="space-y-12">
+          {makes.map((m) => {
+            const when = ago(m.started);
+            const kindTag = m.from ? "2K video" : m.kind === "auto" ? "image or video" : m.kind;
+            if (m.phase === "making")
+              return (
+                <Entry key={m.key} request={m.prompt} when={when} tags={[m.from ? kindTag : (m.madeKind ?? kindTag), ...(m.aspect === "auto" || m.from ? [] : [m.aspect])]}>
+                  <Making make={m} />
+                </Entry>
+              );
+            if (m.phase === "error")
+              return (
+                <Entry
+                  key={m.key}
+                  request={m.prompt}
+                  when={when}
+                  tags={[kindTag]}
+                  actions={
+                    m.retry ? (
+                      <Action icon={<RotateCcw className="size-3.5" />} onClick={() => onRetry(m.key)}>
+                        Try again
+                      </Action>
+                    ) : undefined
+                  }
+                >
+                  <p className="px-5 py-8 text-sm text-muted-foreground">{m.error}</p>
+                </Entry>
+              );
+            const item = m.item;
+            return (
+              <Entry
+                key={m.key}
+                request={m.prompt}
+                when={when}
+                tags={itemTags(item)}
+                actions={
+                  <>
+                    <Action primary icon={<Download className="size-3.5" />} href={item.download}>
+                      Download
+                    </Action>
+                    {onTwoK && canTwoK(item) && (
+                      <Action icon={<Sparkles className="size-3.5" />} onClick={() => onTwoK(item)}>
+                        Make it 2K
+                      </Action>
+                    )}
+                    <Action label="Open" icon={<Maximize2 className="size-3.5" />} onClick={() => onOpen(item)} />
+                    <Action label="Delete" icon={<Trash2 className="size-3.5" />} onClick={() => onDelete(item)} />
+                    <span className="ml-auto text-xs text-subtle">Saved to your Library</span>
+                  </>
+                }
+              >
+                <Media item={item} className="max-h-[70vh]" />
+              </Entry>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- Library ---------------------------------------------------------------------------------------
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "image", label: "Images" },
+  { id: "video", label: "Videos" },
+] as const;
+
+function LibraryTile({ item, onOpen }: { item: LibraryItem; onOpen: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const video = item.kind === "video";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onMouseEnter={() => void ref.current?.play().catch(() => {})}
+      onMouseLeave={() => {
+        const v = ref.current;
+        if (v) {
+          v.pause();
+          v.currentTime = 0;
+        }
+      }}
+      aria-label={`Open: ${item.prompt}`}
+      className="group relative aspect-square overflow-hidden rounded-2xl bg-muted text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+    >
+      {video ? (
+        <video ref={ref} src={item.src} muted loop playsInline preload="metadata" className="size-full object-cover" />
+      ) : (
+        <img src={item.src} alt="" loading="lazy" className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.02]" />
+      )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 to-transparent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+      <p className="pointer-events-none absolute right-3 bottom-2.5 left-3 line-clamp-2 text-xs leading-4 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        {item.prompt}
+      </p>
+      {video && (
+        <span className="absolute top-2.5 left-2.5 flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[10px] text-white backdrop-blur-sm">
+          <Play className="size-2.5 fill-current" /> {clock((item.seconds || 5) * 1000)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function Library({
+  items,
+  used,
+  limit,
+  onOpen,
+}: {
+  items: LibraryItem[] | null;
+  used: number;
+  limit: number;
+  onOpen: (item: LibraryItem) => void;
+}) {
+  const [show, setShow] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const shown = (items ?? []).filter((i) => show === "all" || i.kind === show);
+  return (
+    <div>
+      <Heading
+        title="Library"
+        note={items ? `Everything you've made. Only you can see it. ${megabytes(used)} of ${megabytes(limit)} used.` : undefined}
+        right={
+          <div className="flex gap-1.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={show === f.id}
+                onClick={() => setShow(f.id)}
+                className={cn("h-8 rounded-full px-3.5 text-sm transition-colors", show === f.id ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground")}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
+      {!items ? (
+        <p className="rounded-3xl border border-dashed border-border px-6 py-14 text-center text-sm text-muted-foreground">Couldn&apos;t load your Library. Reload the page to try again.</p>
+      ) : shown.length === 0 ? (
+        <p className="rounded-3xl border border-dashed border-border px-6 py-14 text-center text-sm text-muted-foreground">
+          {items.length ? "Nothing like that yet." : "Nothing here yet. What you make is saved here."}
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {shown.map((item) => (
+            <LibraryTile key={item.id} item={item} onOpen={() => onOpen(item)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One thing from the Library, big, with what it was and what you can do with it. */
+export function Viewer({
+  item,
+  onClose,
+  onDelete,
+  onTwoK,
+}: {
+  item: LibraryItem;
+  onClose: () => void;
+  onDelete: (item: LibraryItem) => void;
+  onTwoK?: (item: LibraryItem) => void;
+}) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={item.prompt} className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm">
+      <div className="flex items-center justify-end p-3">
+        <button
+          ref={close}
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-5" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center px-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <Media item={item} autoPlay className="max-h-full w-auto max-w-full rounded-xl" />
+      </div>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-6">
+        <p className="text-[15px] leading-6">{item.prompt}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <Tags tags={[...itemTags(item), ago(item.madeAt)]} />
+          <div className="ml-auto flex gap-2 pt-1.5">
+            <Action primary icon={<Download className="size-3.5" />} href={item.download}>
+              Download
+            </Action>
+            {onTwoK && canTwoK(item) && (
+              <Action icon={<Sparkles className="size-3.5" />} onClick={() => onTwoK(item)}>
+                Make it 2K
+              </Action>
+            )}
+            <Action icon={<Trash2 className="size-3.5" />} onClick={() => onDelete(item)}>
+              Delete
+            </Action>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Bar({ value, of, strong }: { value: number; of: number; strong?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+        <div className={cn("h-full rounded-full", strong ? "bg-foreground" : "bg-subtle")} style={{ width: `${(value / of) * 100}%` }} />
+      </div>
+      <span className="w-8 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+        {value}/{of}
+      </span>
+    </div>
+  );
+}
+
+function Shot({ item, label, got }: { item: Item; label: string; got: string[] }) {
+  return (
+    <figure>
+      <figcaption className="mb-1.5 font-mono text-[11px] text-subtle">{label}</figcaption>
+      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-border bg-muted">
+        <img src={item.src} alt={item.request} className="size-full object-cover" />
+        <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1">
+          {got.map((g) => (
+            <span key={g} className="flex items-center gap-1 rounded-md bg-background/90 px-1.5 py-0.5 font-mono text-[11px] backdrop-blur-sm">
+              <Check className="size-3 text-emerald-500" aria-label="Got right:" /> {g}
+            </span>
+          ))}
+        </div>
+      </div>
+      <p className="mt-2 line-clamp-2 text-xs leading-4 text-muted-foreground">{item.request}</p>
+    </figure>
+  );
+}
+
+export function Benchmark() {
+  const [tab, setTab] = useState(0);
+  return (
+    <div>
+      <section className="rounded-3xl border border-border p-7 sm:p-10">
+        <p className="font-mono text-[11px] tracking-[0.25em] text-subtle">ODYSSEY PRO · FIRST BENCHMARK</p>
+        <div className="mt-3 grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+          <div>
+            <h1 className="text-3xl leading-tight font-semibold tracking-tight sm:text-[40px]">It does what you asked.</h1>
+            <p className="mt-3 max-w-lg text-[15px] leading-6 text-muted-foreground">
+              24 requests with exact words, counts, colours and positions. Odyssey Pro and the image model it&apos;s built on each made every one from the same seed.
+            </p>
+            <Link href="/blog/odyssey-pro-benchmark" className={cn(chip, "mt-5 w-fit")}>
+              Read the benchmark <ArrowUpRight className="size-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-muted p-5">
+              <p className="text-4xl font-semibold tracking-tight tabular-nums">
+                {BENCH.pro}
+                <span className="text-xl text-subtle">/{BENCH.total}</span>
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">fully right with Odyssey Pro</p>
+            </div>
+            <div className="rounded-2xl border border-border p-5">
+              <p className="text-4xl font-semibold tracking-tight text-muted-foreground tabular-nums">
+                {BENCH.alone}
+                <span className="text-xl text-subtle">/{BENCH.total}</span>
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">with the image model on its own</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
+        <section className="rounded-3xl border border-border p-5 sm:p-6">
+          <div role="tablist" aria-label="Examples" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+            {PROOF.map((p, i) => (
+              <button
+                key={p.tab}
+                type="button"
+                role="tab"
+                aria-selected={tab === i}
+                onClick={() => setTab(i)}
+                className={cn("h-8 shrink-0 rounded-full px-3.5 text-sm transition-colors", tab === i ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                {p.tab}
+              </button>
+            ))}
+          </div>
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {PROOF[tab].shots.map((s) => (
+              <Shot key={s.id} item={byId(s.id)} label={s.label} got={s.got} />
+            ))}
+          </div>
+        </section>
+        <section className="rounded-3xl border border-border p-5 sm:p-6">
+          <h2 className="text-sm font-semibold tracking-tight">By kind of request</h2>
+          <div className="mt-2 flex gap-4 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-foreground" /> Odyssey Pro
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-subtle" /> The image model on its own
+            </span>
+          </div>
+          <ul className="mt-4 space-y-4">
+            {BENCH.kinds.map((k) => (
+              <li key={k.kind}>
+                <p className="mb-1.5 text-sm">{k.kind}</p>
+                <Bar value={k.pro} of={k.of} strong />
+                <div className="mt-1">
+                  <Bar value={k.alone} of={k.of} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
