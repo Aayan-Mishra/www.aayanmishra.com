@@ -3,6 +3,7 @@
 // page means there's nothing for a visitor to call Supabase with. What people may read or change is
 // enforced in the database itself (supabase/migrations), whoever calls it.
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 /** The project's URL and publishable (or legacy anon) key; null if Supabase isn't set up. Accepts the
@@ -35,4 +36,19 @@ export async function supabase() {
       },
     },
   });
+}
+
+/** The secret key (sb_secret_…), or the legacy service_role key. Never a publishable one. */
+export function secretKey() {
+  const key = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  return key.startsWith("sb_secret_") || key.startsWith("eyJ") ? key : "";
+}
+
+/** A client with the project's secret key, which gets past the database's rules: only for what only this
+ *  server may do (storing files, counting each person's GPU time). Null if the key isn't set. */
+export function serverClient() {
+  const env = supabaseEnv();
+  const key = secretKey();
+  if (!env || !key) return null;
+  return createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }

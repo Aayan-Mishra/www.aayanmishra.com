@@ -83,7 +83,10 @@ export async function POST(req: Request) {
       const signed = signedJob(body.job, body.ticket);
       if (!signed) return json({ status: "error", ...failed("expired") }, 403);
       if (!allowPoll(visitor)) return json({ status: "unreachable" }, 429);
-      return json(await proStatus(signed.job, req.signal, signed.quality));
+      const out = await proStatus(signed.job, req.signal, signed.quality);
+      // only the Playground counts GPU time for each person
+      if (out.status === "done") delete out.made.gpuSeconds;
+      return json(out);
     }
     case "upscale": {
       const clip = signedUpscale(body.file, body.prompt, body.ticket);

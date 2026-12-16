@@ -14,7 +14,7 @@ The site and everything on it are free, and they're built and run by one person.
 
 - they can be wrong, slow, or not work at all;
 - they can change, pause or stop at any time, without notice;
-- everyone shares a limited amount of computer time each day, so there are limits on how much you can make, and things may be unavailable when the day's time runs out.
+- everyone shares a limited amount of computer time each day, and in Odyssey Playground each person gets a share of it, so there are limits on how much you can make, and things may be unavailable when the day's time runs out.
 
 # Odyssey Playground
 

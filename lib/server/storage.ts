@@ -6,16 +6,9 @@
 //  - Files are read as the signed-in person (app/playground/file/[file]), and the database only lets
 //    each person read their own folder (supabase/migrations/…_playground_library.sql).
 
-import { createClient } from "@supabase/supabase-js";
-import { supabaseEnv } from "./supabase";
+import { secretKey, serverClient, supabaseEnv } from "./supabase";
 
 export const BUCKET = "playground-library";
-
-/** The secret key (sb_secret_…), or the legacy service_role key. Never a publishable one. */
-function secretKey() {
-  const key = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  return key.startsWith("sb_secret_") || key.startsWith("eyJ") ? key : "";
-}
 
 export const storageReady = () => !!supabaseEnv() && !!secretKey();
 
@@ -23,10 +16,7 @@ export const storageReady = () => !!supabaseEnv() && !!secretKey();
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f]{32}(\.(webp|png|jpg|mp4)|-full\.webp)$/;
 
 function admin() {
-  const env = supabaseEnv();
-  const key = secretKey();
-  if (!env || !key) return null;
-  return createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }).storage.from(BUCKET);
+  return serverClient()?.storage.from(BUCKET) ?? null;
 }
 
 /** Stores a file (again, if it's already there). True if Supabase kept it. */

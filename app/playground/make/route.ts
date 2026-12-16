@@ -6,10 +6,13 @@
 //   { action: "poll", job, ticket }           where that job is    -> { status }, and when it's done,
 //                                             saves it             -> { status: "done", item }
 // Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
-// being signed in and let in. The ticket ties a job to the person who started it.
+// being signed in and let in. The ticket ties a job to the person who started it. Each person also has a
+// daily share of the GPU time (lib/server/gpu-share.ts): starting something books it, and a finished job
+// gives back what it didn't use.
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
 import { allowPoll, allowPro } from "@/lib/server/guard";
+import { attach, book, SHARE_SECONDS, settle, shareLeft, unbook } from "@/lib/server/gpu-share";
 import { LIBRARY_LIMIT_BYTES, libraryUsed, myVideo, save2K, saveMade } from "@/lib/server/library";
 import {
   fetchUpscaled,
@@ -53,6 +56,7 @@ export async function POST(req: Request) {
   const access = await getAccess();
   if (access.state !== "in") return oops("Sign in to the Playground again.", false, 401);
   const me = access.userId;
+  const isAdmin = access.viewer.isAdmin;
 
   if (body.action === "make") {
     if (!proReady()) return oops("Odyssey Pro isn't connected right now.", false);
@@ -75,9 +79,15 @@ export async function POST(req: Request) {
       return oops(`Odyssey Pro has used today's GPU time. It's back ${back}.`, false, 200, { resting: back });
     }
     if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    const booked = await book(me, isAdmin, cost);
+    if (!booked.ok) return shareRefused(booked.why, me, request.kind === "image" ? "image" : "video");
 
     const job = await startPro(request, req.signal);
-    if (!("job" in job)) return oops(job.error, job.retry);
+    if (!("job" in job)) {
+      await unbook(booked.id);
+      return oops(job.error, job.retry);
+    }
+    await attach(booked.id, job.job);
     started(cost);
     return json({ job: job.job, ticket: sign("playground-poll", [job.job, me], ODYSSEY_PRO.jobTtlMs) });
   }
@@ -98,13 +108,21 @@ export async function POST(req: Request) {
       const back = await backIn();
       return oops(`There isn't enough GPU time left today for 2K. It's back ${back}.`, false, 200, { resting: back });
     }
+    if (!isAdmin && COST.upscale > SHARE_SECONDS)
+      return oops(`2K uses about ${Math.ceil(COST.upscale / 60)} min of GPU time, more than your share of ${Math.round(SHARE_SECONDS / 60)} min a day.`, false);
     if (!allowPro(`playground:${me}`)) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
 
     const video = await myVideo(me, id);
     if (!video) return oops("That video couldn't be found in your Library.", false, 404);
     if (video.width >= 2560) return oops("That one's already 2K.", false);
+    const booked = await book(me, isAdmin, COST.upscale);
+    if (!booked.ok) return shareRefused(booked.why, me, "2k");
     const job = await startUpscaleOf(video.bytes, video.prompt, req.signal);
-    if (!("job" in job)) return oops(job.error, job.retry);
+    if (!("job" in job)) {
+      await unbook(booked.id);
+      return oops(job.error, job.retry);
+    }
+    await attach(booked.id, job.job);
     started(COST.upscale);
     // the 2K version is saved with what was asked for and how long it is (signed, sent back with each
     // check); its size comes from the Space
@@ -121,6 +139,8 @@ export async function POST(req: Request) {
 
     if (twoK) {
       const out = await upscaleOutcome(job, req.signal);
+      // the upscale runs on the full GPU, so its time counts twice
+      if (out.status === "done" || out.status === "error") await settle(job, null, 2);
       if (out.status !== "done") {
         if (out.status === "error") return json({ status: "error", error: out.error, retry: out.retry });
         return json(out.status === "unreachable" ? { status: "unreachable" } : { status: out.status, kind: "video" });
@@ -146,13 +166,25 @@ export async function POST(req: Request) {
       case "unreachable":
         return json({ status: "unreachable" });
       case "error":
+        await settle(job, null);
         return json({ status: "error", error: out.error, retry: out.retry });
       case "done":
+        await settle(job, out.made.gpuSeconds, out.made.kind === "video" ? 2 : 1);
         return savedReply(await saveMade(me, job, out.made, req.signal));
     }
   }
 
   return json({ error: "Bad request." }, 400);
+}
+
+/** Why something couldn't start for lack of the person's own GPU time today. */
+async function shareRefused(why: "used" | "error", me: string, what: "image" | "video" | "2k") {
+  if (why === "error") return oops("Couldn't check your GPU time for today. Try again in a minute.");
+  const [left, back] = await Promise.all([shareLeft(me, false), backIn()]);
+  const minutes = Math.round(SHARE_SECONDS / 60);
+  if (what === "video" && left !== null && left >= COST.proImage)
+    return oops(`There's only enough of your GPU time left today for a picture. Switch to Image, or come back ${back}.`, false);
+  return oops(`You've used your ${minutes} min of GPU time for today. It's back ${back}.`, false);
 }
 
 function savedReply(saved: Awaited<ReturnType<typeof saveMade>>) {

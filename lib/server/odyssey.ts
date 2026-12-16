@@ -48,6 +48,9 @@ export type Made = {
   full?: string;
   /** Odyssey Pro videos only: the clip on its Space and a ticket to have it upscaled to 2K */
   upscale?: { file: string; ticket: string };
+  /** Odyssey Pro only: about how much of the day's GPU allowance it used, from how long the Space says
+   *  each step took (filming, on the full GPU, counts twice); absent if the Space didn't say */
+  gpuSeconds?: number;
 };
 
 /** Where a 2K upscale is, as the card shows it. `src` plays the 2K clip through this site
@@ -231,6 +234,19 @@ export const failed = (why: Failure, message?: string, resting?: string): Failed
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** About how much of the allowance a finished Odyssey Pro job used, from its `timings`: [{ step, seconds }],
+ *  with filming counted twice; undefined if it didn't say. */
+function gpuSecondsOf(timings: unknown): number | undefined {
+  if (!Array.isArray(timings) || !timings.length) return undefined;
+  let total = 0;
+  for (const t of timings as Record<string, unknown>[]) {
+    const seconds = num(t?.seconds);
+    if (seconds < 0 || seconds > 3600) return undefined;
+    total += t?.step === "film" ? seconds * 2 : seconds;
+  }
+  return Math.ceil(total);
+}
+
 /** The address of a full-size picture the Space kept, if `path` is exactly the kind it hands out. */
 function fullUrl(path: unknown): string | undefined {
   const base = (process.env.ODYSSEY_PRO_SPACE_URL ?? "").replace(/\/+$/, "");
@@ -363,6 +379,7 @@ export async function proStatus(job: string, signal: AbortSignal, quality = fals
           seconds: num(out.seconds),
           checks: checksOf(out.checks),
           fixed: num(out.fixed),
+          ...(gpuSecondsOf(out.timings) !== undefined && { gpuSeconds: gpuSecondsOf(out.timings) }),
           ...(kind === "image" && fullUrl(out.full) && { full: fullUrl(out.full) }),
           ...(quality && kind === "video" && clipPath(out.file) && {
             upscale: { file: clipPath(out.file)!, ticket: sign("upscale", [clipPath(out.file)!, prompt], ODYSSEY_UPSCALE.ticketTtlMs) },

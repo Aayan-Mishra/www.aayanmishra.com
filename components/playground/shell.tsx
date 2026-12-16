@@ -40,7 +40,7 @@ function Brand() {
   );
 }
 
-/** Today's shared GPU time: what's left, what each thing uses, and when it fills up again. */
+/** Today's GPU time: what's left for this person, what each thing uses, and when it fills up again. */
 function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
   const out = gpu.minutes < gpu.needs.image;
   return (
@@ -49,7 +49,10 @@ function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
         <Clock className="size-3.5 text-muted-foreground" /> {out ? "Out of GPU for today" : `${gpu.minutes} min of GPU left`}
       </p>
       <p className="mt-1.5 text-xs leading-4 text-subtle">
-        Everyone shares it. A picture uses about {gpu.needs.image} min and a video about {gpu.needs.video}. It fills up again {gpu.back}.
+        {gpu.share
+          ? `You get ${gpu.share.of} min a day, and ${gpu.shared} min is left for everyone. A picture uses up to ${gpu.needs.image} min and a video up to ${gpu.needs.video}.`
+          : `Everyone shares it. A picture uses up to ${gpu.needs.image} min and a video up to ${gpu.needs.video}.`}{" "}
+        It fills up again {gpu.back}.
       </p>
     </div>
   );
@@ -234,7 +237,7 @@ export function Shell({
           {gpu && (
             <span
               className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-1 font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
-              title={`GPU time left today. It fills up again ${gpu.back}.`}
+              title={`GPU time left for you today. It fills up again ${gpu.back}.`}
             >
               <Clock className="size-3" /> {gpu.minutes < gpu.needs.image ? "none" : `${gpu.minutes} min`}
             </span>

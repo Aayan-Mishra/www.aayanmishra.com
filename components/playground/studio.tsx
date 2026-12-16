@@ -3,7 +3,7 @@
 // Odyssey Playground: its own full-screen app, in the Playground's frame (./shell.tsx), with its pages and
 // the prompt bar floating at the bottom. What you send is made with Odyssey Pro (./making.ts) and saved to
 // your Library (lib/server/library.ts); videos there can be redrawn at 2K once that's switched on. Today's
-// shared GPU time is checked every minute, and after anything starts or finishes.
+// GPU time (shared, and their own share) is checked every minute, and after anything starts or finishes.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteItem } from "@/app/playground/actions";
@@ -91,9 +91,14 @@ export function Studio({
   const needs = gpuNow?.needs;
   let why = closed;
   if (!why && gpuNow && needs) {
-    if (gpuNow.minutes < needs.image) why = `Out of GPU time for today. It fills up again ${gpuNow.back}.`;
+    // their own share is what runs out first
+    const mine = gpuNow.share && gpuNow.share.left < gpuNow.shared ? gpuNow.share : null;
+    if (gpuNow.minutes < needs.image)
+      why = mine
+        ? `You've used your ${mine.of} min of GPU time for today. It fills up again ${gpuNow.back}.`
+        : `Out of GPU time for today. It fills up again ${gpuNow.back}.`;
     else if (s.kind !== "image" && gpuNow.minutes < needs.video)
-      why = `There's only enough GPU time left today for a picture. Switch to Image, or come back ${gpuNow.back}.`;
+      why = `There's only enough ${mine ? "of your " : ""}GPU time left today for a picture. Switch to Image, or come back ${gpuNow.back}.`;
   }
   const cost = needs && (s.kind === "image" ? `about ${needs.image} min` : s.kind === "video" ? `about ${needs.video} min` : `up to ${needs.video} min`);
 
@@ -129,6 +134,8 @@ export function Studio({
     go("create");
   };
   const askTwoK = (item: LibraryItem) => {
+    if (gpuNow?.share && needs?.twoK && gpuNow.share.of < needs.twoK)
+      return window.alert(`2K uses about ${needs.twoK} min of GPU time, more than your share of ${gpuNow.share.of} min a day.`);
     if (gpuNow && needs?.twoK && gpuNow.minutes < needs.twoK)
       return window.alert(`There isn't enough GPU time left today for 2K: it uses about ${needs.twoK} min. It fills up again ${gpuNow.back}.`);
     const uses = needs?.twoK ? `about ${needs.twoK} min` : "a lot";

@@ -31,7 +31,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
         console.error("[playground] library:", e instanceof Error ? e.message : e);
         return null;
       }),
-      gpuLeft(),
+      gpuLeft({ id: access.userId, isAdmin: access.viewer.isAdmin }),
     ]);
     const closed = !proReady()
       ? "Odyssey Pro isn't connected right now."
