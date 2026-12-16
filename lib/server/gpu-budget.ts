@@ -1,6 +1,7 @@
 // Keeps part of the account's daily ZeroGPU allowance back from visitors, so Aayan (and anyone testing or
 // updating the Spaces with his account) always has some left. OdysseyXL and Odyssey Pro both spend this one
-// allowance, because the site calls both Spaces with HF_TOKEN.
+// allowance, because the site calls both Spaces with HF_TOKEN. Odyssey Playground's admins may use the
+// reserve too: it's kept for them.
 //
 // Hugging Face reports what's left at /api/spaces/zero-gpu/quota, which needs HF_TOKEN to have "Read access
 // to your billing usage" (user.billing.read). Without it nothing is held back: the site works as before and
@@ -27,7 +28,9 @@ export const COST = {
   upscale: 1800,
 } as const;
 
-type Allowance = { left: number; resetsAt: number | null };
+/** GPU-seconds left today, the whole day's allowance (null if Hugging Face doesn't say), and when it
+ *  fills up again */
+type Allowance = { left: number; total: number | null; resetsAt: number | null };
 
 let reading: { at: number; allowance: Promise<Allowance | null> } | null = null;
 /** what this server has started since the last reading, which Hugging Face may not show yet */
@@ -50,10 +53,11 @@ async function readAllowance(): Promise<Allowance | null> {
       }
       return null;
     }
-    const data = (await res.json()) as { current?: unknown; resetsAt?: unknown };
+    const data = (await res.json()) as { current?: unknown; base?: unknown; resetsAt?: unknown };
     if (typeof data.current !== "number" || !Number.isFinite(data.current)) return null;
     const resets = typeof data.resetsAt === "string" ? Date.parse(data.resetsAt) : NaN;
-    return { left: data.current, resetsAt: Number.isFinite(resets) ? resets : null };
+    const total = typeof data.base === "number" && Number.isFinite(data.base) && data.base > 0 ? data.base : null;
+    return { left: data.current, total, resetsAt: Number.isFinite(resets) ? resets : null };
   } catch {
     return null;
   }
@@ -70,24 +74,17 @@ export async function allowanceLeft(): Promise<Allowance | null> {
   return allowance && { ...allowance, left: allowance.left - startedSince };
 }
 
-/** True if a visitor may start a job that uses about `cost` GPU-seconds without eating into the reserve.
- *  When the allowance can't be read, it says yes and the allowance itself is the limit. */
-export async function visitorsMay(cost: number): Promise<boolean> {
+/** True if a visitor may start a job that uses about `cost` GPU-seconds without eating into the reserve,
+ *  or, for an admin, without running out. When the allowance can't be read, it says yes and the allowance
+ *  itself is the limit. */
+export async function visitorsMay(cost: number, who?: { admin: boolean }): Promise<boolean> {
   const allowance = await allowanceLeft();
-  return !allowance || allowance.left - cost >= RESERVE_SECONDS;
+  return !allowance || allowance.left - cost >= (who?.admin ? 0 : RESERVE_SECONDS);
 }
 
 /** Counts a job this server just started, until the next reading includes it. */
 export function started(cost: number) {
   startedSince += cost;
-}
-
-/** Minutes of today's allowance visitors can still use (the reserve held back), and when it comes back;
- *  null if the allowance can't be read. */
-export async function visitorsLeft(): Promise<{ minutes: number; back: string } | null> {
-  const allowance = await allowanceLeft();
-  if (!allowance) return null;
-  return { minutes: Math.max(0, Math.floor((allowance.left - RESERVE_SECONDS) / 60)), back: await backIn() };
 }
 
 /** When the allowance comes back, in words for a visitor: "in about 5 hours". */

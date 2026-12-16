@@ -168,15 +168,16 @@ export async function myVideo(owner: string, id: string): Promise<{ bytes: Array
   return bytes && { bytes, prompt: r.prompt, width: r.width, height: r.height, seconds: r.seconds };
 }
 
-/** Deletes one of the signed-in person's own things: from the list, then its file. */
-export async function deleteMine(id: string) {
+/** Deletes one of the signed-in person's own things: from the list, then its file. Returns the job that
+ *  made it, or null if it wasn't theirs (or was already gone). */
+export async function deleteMine(id: string): Promise<string | null> {
   const db = await supabase();
   const { data, error } = await db.rpc("delete_playground_item", { item: id });
   if (error) throw error;
   const rows = (data ?? []) as { item_owner: string; item_job: string; item_type: FileType }[];
   if (rows.length && !(await deleteFiles(rows.flatMap((r) => pathsOf(r.item_owner, r.item_job, r.item_type)))))
     console.error(`[library] couldn't delete the file for ${id}`);
-  return rows.length > 0;
+  return rows[0]?.item_job ?? null;
 }
 
 /** Admins: empties `person`'s Library, list and files, when their access ends. */

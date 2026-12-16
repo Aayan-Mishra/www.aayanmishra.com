@@ -20,8 +20,8 @@ export const SHARE_SECONDS = (() => {
 
 const DAY_MS = 86_400_000;
 
-/** When today's allowance began. */
-async function dayStart(): Promise<string> {
+/** When the current GPU day began (its allowance resets once a day), or a day ago if that isn't known. */
+export async function dayStart(): Promise<string> {
   const now = Date.now();
   const resetsAt = (await allowanceLeft())?.resetsAt;
   const began = resetsAt && resetsAt > now && resetsAt - DAY_MS <= now ? resetsAt - DAY_MS : now - DAY_MS;

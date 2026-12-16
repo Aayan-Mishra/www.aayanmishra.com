@@ -1,6 +1,6 @@
 // Examples for Explore and the Benchmark page: pictures and videos Odyssey Pro made, kept with the site in
 // public/images/projects/odyssey-pro and public/videos/odyssey-pro. `request` is what was asked for.
-// Everything people make themselves stays in their own private Library.
+// Everything people make themselves stays in their own Library.
 
 export type Skill = "words" | "counting" | "position" | "style" | "product" | "people";
 

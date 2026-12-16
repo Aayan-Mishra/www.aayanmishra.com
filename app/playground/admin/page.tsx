@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default async function WaitlistPage({ searchParams }: { searchParams: Promise<{ show?: string; done?: string }> }) {
   const access = await getAccess();
   if (access.state !== "in" || !access.viewer.isAdmin) notFound();
-  const [{ show: asked, done }, gpu, { people, invites }] = await Promise.all([searchParams, gpuLeft(), waitlist()]);
+  const [{ show: asked, done }, gpu, { people, invites }] = await Promise.all([searchParams, gpuLeft({ id: access.userId, isAdmin: true }), waitlist()]);
   const show: Status = TABS.some((t) => t.show === asked) ? (asked as Status) : "waiting";
   return <Waitlist viewer={access.viewer} waiting={access.waiting} gpu={gpu} people={people} invites={invites} show={show} done={done} />;
 }

@@ -22,6 +22,8 @@ Odyssey Playground is invite-only. To use it you sign in with Google or GitHub a
 
 You need to be at least 13 to sign in, and if you're under 18 you need a parent's or guardian's permission. Your account is just for you: don't share it, or let anyone else use the Playground through it.
 
+While the Playground is being tested, I and any other admins can see what you ask for and what you make in it, to run the test, fix problems and stop misuse. The [Privacy Policy](/privacy) explains what's kept and for how long.
+
 # Using the site fairly
 
 Don't use the site to make, or try to make, anything that:

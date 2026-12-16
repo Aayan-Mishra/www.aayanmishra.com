@@ -6,6 +6,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { logEvent } from "@/lib/server/events";
 import { deleteMine, forgetLibrary } from "@/lib/server/library";
 import { getAccess, isAdmin } from "@/lib/server/playground-access";
 import { supabase, supabaseEnv } from "@/lib/server/supabase";
@@ -59,9 +60,12 @@ export async function decide(form: FormData) {
 /** Deletes one of your own things from your Library, and its file. */
 export async function deleteItem(id: string): Promise<{ ok: boolean }> {
   if (typeof id !== "string" || !UUID.test(id)) return { ok: false };
-  if ((await getAccess()).state !== "in") return { ok: false };
+  const access = await getAccess();
+  if (access.state !== "in") return { ok: false };
   try {
-    return { ok: await deleteMine(id) };
+    const job = await deleteMine(id);
+    if (job) logEvent(access.userId, "deleted", { job, detail: { item: id } });
+    return { ok: !!job };
   } catch (e) {
     console.error("[playground] delete:", e instanceof Error ? e.message : e);
     return { ok: false };

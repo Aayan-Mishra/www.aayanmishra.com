@@ -8,11 +8,14 @@
 // Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
 // being signed in and let in. The ticket ties a job to the person who started it. Each person also has a
 // daily share of the GPU time (lib/server/gpu-share.ts): starting something books it, and a finished job
-// gives back what it didn't use. Every limit here is per account and shared by all the server's instances
+// gives back what it didn't use. Admins may also use the GPU time kept back from visitors
+// (lib/server/gpu-budget.ts). Every limit here is per account and shared by all the server's instances
 // (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there,
-// never fetched again.
+// never fetched again. What's started, made, failed or refused goes in the admins' log
+// (lib/server/events.ts).
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
+import { logEvent, type EventWhat, type Refusal } from "@/lib/server/events";
 import { DONE_HANDOVERS, POLL_LIMITS, PRO_LIMITS } from "@/lib/server/guard";
 import { hitsSoFar, limit } from "@/lib/server/rate-limit";
 import { attach, book, SHARE_SECONDS, settle, shareLeft, unbook } from "@/lib/server/gpu-share";
@@ -68,30 +71,44 @@ export async function POST(req: Request) {
     const kind = body.kind === "image" || body.kind === "video" ? body.kind : "either";
     const request = imageRequest({ prompt: body.prompt, kind, aspect: body.aspect });
     if (!request.prompt) return oops("Describe what to make first.", false, 400);
+    const what = request.kind as EventWhat;
+    const refused = (why: Refusal) => logEvent(me, "refused", { what, prompt: request.prompt, detail: { why } });
 
     try {
-      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED)
+      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED) {
+        refused("library-full");
         return oops("Your Library is full. Delete a few things to make room.", false);
+      }
     } catch {
+      refused("check-failed");
       return oops("Couldn't check your Library. Try again in a minute.");
     }
 
     const cost = request.kind === "image" ? COST.proImage : COST.proVideo;
-    if (!(await visitorsMay(cost))) {
+    if (!(await visitorsMay(cost, { admin: isAdmin }))) {
+      refused("gpu-out");
       const back = await backIn();
       return oops(`Odyssey Pro has used today's GPU time. It's back ${back}.`, false, 200, { resting: back });
     }
-    if (!(await limit("pg-make", me, PRO_LIMITS))) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    if (!(await limit("pg-make", me, PRO_LIMITS))) {
+      refused("too-many");
+      return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    }
     const booked = await book(me, isAdmin, cost);
-    if (!booked.ok) return shareRefused(booked.why, me, request.kind === "image" ? "image" : "video");
+    if (!booked.ok) {
+      refused(booked.why === "used" ? "share-used" : "check-failed");
+      return shareRefused(booked.why, me, request.kind === "image" ? "image" : "video");
+    }
 
     const job = await startPro(request, req.signal);
     if (!("job" in job)) {
       await unbook(booked.id);
+      logEvent(me, "failed", { what, prompt: request.prompt, detail: { error: job.error, when: "starting" } });
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
     started(cost);
+    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { aspect: request.aspect ?? "auto" } });
     return json({ job: job.job, ticket: sign("playground-poll", [job.job, me], ODYSSEY_PRO.jobTtlMs) });
   }
 
@@ -100,33 +117,48 @@ export async function POST(req: Request) {
     if (!storageReady()) return oops("The Library isn't set up yet, so nothing can be saved.", false);
     const id = typeof body.id === "string" && UUID.test(body.id) ? body.id : null;
     if (!id) return oops("Bad request.", false, 400);
+    const refused = (why: Refusal, prompt?: string) => logEvent(me, "refused", { what: "2k", prompt, detail: { why, item: id } });
 
     try {
-      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED_2K)
+      if ((await libraryUsed()) > LIBRARY_LIMIT_BYTES - ROOM_NEEDED_2K) {
+        refused("library-full");
         return oops("Your Library is too full for a 2K video. Delete a few things to make room.", false);
+      }
     } catch {
+      refused("check-failed");
       return oops("Couldn't check your Library. Try again in a minute.");
     }
-    if (!(await visitorsMay(COST.upscale))) {
+    if (!(await visitorsMay(COST.upscale, { admin: isAdmin }))) {
+      refused("gpu-out");
       const back = await backIn();
       return oops(`There isn't enough GPU time left today for 2K. It's back ${back}.`, false, 200, { resting: back });
     }
-    if (!isAdmin && COST.upscale > SHARE_SECONDS)
+    if (!isAdmin && COST.upscale > SHARE_SECONDS) {
+      refused("too-big-for-share");
       return oops(`2K uses about ${Math.ceil(COST.upscale / 60)} min of GPU time, more than your share of ${Math.round(SHARE_SECONDS / 60)} min a day.`, false);
-    if (!(await limit("pg-make", me, PRO_LIMITS))) return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    }
+    if (!(await limit("pg-make", me, PRO_LIMITS))) {
+      refused("too-many");
+      return oops("You've made a few in the last few minutes. Try again in a little while.", true, 429);
+    }
 
     const video = await myVideo(me, id);
     if (!video) return oops("That video couldn't be found in your Library.", false, 404);
     if (video.width >= 2560) return oops("That one's already 2K.", false);
     const booked = await book(me, isAdmin, COST.upscale);
-    if (!booked.ok) return shareRefused(booked.why, me, "2k");
+    if (!booked.ok) {
+      refused(booked.why === "used" ? "share-used" : "check-failed", video.prompt);
+      return shareRefused(booked.why, me, "2k");
+    }
     const job = await startUpscaleOf(video.bytes, video.prompt, req.signal);
     if (!("job" in job)) {
       await unbook(booked.id);
+      logEvent(me, "failed", { what: "2k", prompt: video.prompt, detail: { error: job.error, when: "starting", item: id } });
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
     started(COST.upscale);
+    logEvent(me, "started", { what: "2k", job: job.job, prompt: video.prompt, detail: { item: id } });
     // the 2K version is saved with what was asked for and how long it is (signed, sent back with each
     // check); its size comes from the Space
     const echo = { prompt: video.prompt, seconds: String(video.seconds) };
@@ -157,13 +189,19 @@ export async function POST(req: Request) {
       if (out.status === "done" || out.status === "error") await settle(job, null, 2);
       if (out.status === "done") await limit("pg-done", job, [{ windowMs: ttl, max: DONE_HANDOVERS }]);
       if (out.status !== "done") {
-        if (out.status === "error") return json({ status: "error", error: out.error, retry: out.retry });
+        if (out.status === "error") {
+          logEvent(me, "failed", { what: "2k", job, detail: { error: out.error, when: "making" } });
+          return json({ status: "error", error: out.error, retry: out.retry });
+        }
         return json(out.status === "unreachable" ? { status: "unreachable" } : { status: out.status, kind: "video" });
       }
       const clip = await fetchUpscaled(out.path, req.signal);
-      if (!clip) return json({ status: "error", error: "It's made, but it couldn't be fetched. Try again.", retry: true });
+      if (!clip) {
+        logEvent(me, "failed", { what: "2k", job, detail: { error: "It was made, but couldn't be fetched.", when: "saving" } });
+        return json({ status: "error", error: "It's made, but it couldn't be fetched. Try again.", retry: true });
+      }
       const saved = await save2K(me, job, clip, { prompt: from!.prompt, width: out.width, height: out.height, seconds: out.seconds || Number(from!.seconds) || 0 });
-      return savedReply(saved);
+      return savedReply(saved, me, job, "2k", { width: out.width, height: out.height });
     }
 
     const out = await proStatus(job, req.signal);
@@ -182,13 +220,20 @@ export async function POST(req: Request) {
         return json({ status: "unreachable" });
       case "error":
         await settle(job, null);
+        logEvent(me, "failed", { job, detail: { error: out.error, when: "making" } });
         return json({ status: "error", error: out.error, retry: out.retry });
       case "done":
         await Promise.all([
           settle(job, out.made.gpuSeconds, out.made.kind === "video" ? 2 : 1),
           limit("pg-done", job, [{ windowMs: ttl, max: DONE_HANDOVERS }]),
         ]);
-        return savedReply(await saveMade(me, job, out.made, req.signal));
+        return savedReply(await saveMade(me, job, out.made, req.signal), me, job, out.made.kind, {
+          width: out.made.width,
+          height: out.made.height,
+          // about how much of the day's GPU time it used (filming, on the full GPU, counts twice)
+          gpu: out.made.gpuSeconds,
+          seconds: out.made.kind === "video" ? out.made.seconds : undefined,
+        });
     }
   }
 
@@ -205,8 +250,13 @@ async function shareRefused(why: "used" | "error", me: string, what: "image" | "
   return oops(`You've used your ${minutes} min of GPU time for today. It's back ${back}.`, false);
 }
 
-function savedReply(saved: Awaited<ReturnType<typeof saveMade>>) {
-  if ("item" in saved) return json({ status: "done", item: saved.item });
+/** The reply once something is made, and its line in the log: made, or made but not saved. */
+function savedReply(saved: Awaited<ReturnType<typeof saveMade>>, me: string, job: string, what: EventWhat, detail: Record<string, number | undefined>) {
+  if ("item" in saved) {
+    logEvent(me, "made", { what, job, detail: { ...detail, item: saved.item.id } });
+    return json({ status: "done", item: saved.item });
+  }
+  logEvent(me, "failed", { what, job, detail: { error: saved.error === "full" ? "Made, but their Library was full." : "Made, but it couldn't be saved.", when: "saving" } });
   return json({
     status: "error",
     error: saved.error === "full" ? "It's made, but your Library is full, so it couldn't be saved." : "It's made, but it couldn't be saved. Try again.",

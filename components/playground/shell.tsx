@@ -1,11 +1,12 @@
 "use client";
 
-// The frame every signed-in Playground page sits in: the sidebar (search, the pages, the waitlist for
-// admins, today's GPU time, your account), or on a phone a header and a row of pages, around the page.
-// In the Studio (./studio.tsx) the pages switch in place; elsewhere, like the waitlist, they're links back.
+// The frame every signed-in Playground page sits in: the sidebar (search, the pages, the waitlist and the
+// logs for admins, today's GPU time, your account), or on a phone a header and a row of pages, around the
+// page. In the Studio (./studio.tsx) the pages switch in place; elsewhere, like the waitlist, they're links
+// back.
 
 import Link from "next/link";
-import { ArrowLeft, ChartColumn, Clock, Compass, Library as LibraryIcon, LogOut, PenLine, Search, Users } from "lucide-react";
+import { ArrowLeft, ChartColumn, Clock, Compass, Library as LibraryIcon, LogOut, PenLine, ScrollText, Search, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { signOut } from "@/app/playground/actions";
 import { ThemeToggle } from "@/components/ui/primitives";
@@ -40,29 +41,86 @@ function Brand() {
   );
 }
 
-/** Today's GPU time: what's left for this person, what each thing uses, and when it fills up again. */
-function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
-  const out = gpu.minutes < gpu.needs.image;
+/** When the GPU time fills up again, short enough for the panel's header: "in 23 h", "in 40 min". */
+function resetsIn(ms: number | null, back: string) {
+  if (ms === null) return back;
+  const minutes = Math.ceil(ms / 60_000);
+  return minutes < 60 ? `in ${minutes} min` : `in ${Math.round(minutes / 60)} h`;
+}
+
+/** One kind of GPU time: how much of it is used, of how much, as a bar that turns amber when it's nearly
+ *  gone and red when it is. Without a total (Hugging Face didn't say), just what's left. */
+function Usage({ label, left, of }: { label: string; left: number; of: number | null }) {
+  const used = of === null ? null : Math.max(0, of - left);
+  const pct = used === null || !of ? 0 : Math.min(100, (used / of) * 100);
   return (
-    <div className="rounded-xl border border-border p-3" aria-live="polite">
-      <p className="flex items-center gap-1.5 text-sm font-medium">
-        <Clock className="size-3.5 text-muted-foreground" /> {out ? "Out of GPU for today" : `${gpu.minutes} min of GPU left`}
-      </p>
-      <p className="mt-1.5 text-xs leading-4 text-subtle">
-        {gpu.share
-          ? `You get ${gpu.share.of} min a day, and ${gpu.shared} min is left for everyone. A picture uses up to ${gpu.needs.image} min and a video up to ${gpu.needs.video}.`
-          : `Everyone shares it. A picture uses up to ${gpu.needs.image} min and a video up to ${gpu.needs.video}.`}{" "}
-        It fills up again {gpu.back}.
-      </p>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px]">{label}</span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{used === null ? `${left} min left` : `${used} / ${of} min`}</span>
+      </div>
+      {used !== null && (
+        <div
+          role="progressbar"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={of!}
+          aria-valuenow={used}
+          aria-valuetext={`${used} of ${of} minutes used, ${left} left`}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className={cn("h-full rounded-full transition-[width] duration-300", pct >= 100 ? "bg-red-500" : pct >= 90 ? "bg-amber-500" : "bg-foreground")}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-/** Admins: a link to the waitlist, with how many are waiting. */
-function WaitlistLink({ waiting, active, compact }: { waiting: number; active: boolean; compact?: boolean }) {
+/** Today's GPU time, as a usage panel: your own share (or, for admins, the reserve kept for them) and
+ *  the time everyone shares, each used of how much, when it all fills up again, and what each thing uses.
+ *  (Laid out like Hirael's Usage Dashboard block, MIT, Mohammad Shehadeh.) */
+function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
+  const out = gpu.minutes < gpu.needs.image;
+  return (
+    <section aria-label="GPU time today" className="overflow-hidden rounded-xl border border-border" aria-live="polite">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+        <h3 className="flex items-center gap-1.5 text-[13px] font-medium">
+          <Clock className="size-3.5 text-muted-foreground" /> GPU time
+        </h3>
+        <span className="font-mono text-[10px] tracking-wide text-subtle uppercase">Resets {resetsIn(gpu.resetsIn, gpu.back)}</span>
+      </div>
+      <div className="flex flex-col gap-3 p-3">
+        {gpu.share && <Usage label="Your share" left={gpu.share.left} of={gpu.share.of} />}
+        <Usage label={gpu.reserve ? "Everyone else" : "Everyone"} left={gpu.shared} of={gpu.pool} />
+        {gpu.reserve && <Usage label="Admin reserve" left={gpu.reserve.left} of={gpu.reserve.of} />}
+        <p className={cn("text-[11px] leading-4", out ? "text-red-700 dark:text-red-300" : "text-subtle")}>
+          {out ? "Not enough left for a picture today." : `${gpu.minutes} min left for you. A picture uses up to ${gpu.needs.image}, a video ${gpu.needs.video}.`}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** The pages only admins have. */
+type AdminPage = "waitlist" | "logs";
+
+/** Admins: links to the waitlist, with how many are waiting, and to the logs. */
+function AdminLinks({ waiting, here, compact }: { waiting: number; here: Page | AdminPage; compact?: boolean }) {
+  return (
+    <>
+      <AdminLink href="/playground/admin" label="Waitlist" Icon={Users} count={waiting} active={here === "waitlist"} compact={compact} />
+      <AdminLink href="/playground/admin/logs" label="Logs" Icon={ScrollText} active={here === "logs"} compact={compact} />
+    </>
+  );
+}
+
+function AdminLink({ href, label, Icon, count = 0, active, compact }: { href: string; label: string; Icon: typeof Users; count?: number; active: boolean; compact?: boolean }) {
   return (
     <Link
-      href="/playground/admin"
+      href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex items-center transition-colors",
@@ -70,10 +128,10 @@ function WaitlistLink({ waiting, active, compact }: { waiting: number; active: b
         active ? "bg-muted text-foreground" : cn("text-muted-foreground hover:text-foreground", !compact && "hover:bg-muted/60"),
       )}
     >
-      {!compact && <Users className="size-4 opacity-80" />}
-      Waitlist
-      {waiting > 0 && (
-        <span className={cn("rounded-full bg-foreground px-1.5 font-mono text-[10px] leading-4 text-background tabular-nums", !compact && "ml-auto")}>{waiting}</span>
+      {!compact && <Icon className="size-4 opacity-80" />}
+      {label}
+      {count > 0 && (
+        <span className={cn("rounded-full bg-foreground px-1.5 font-mono text-[10px] leading-4 text-background tabular-nums", !compact && "ml-auto")}>{count}</span>
       )}
     </Link>
   );
@@ -95,7 +153,7 @@ function SignOutButton({ className }: { className?: string }) {
 }
 
 /** One of the five pages in the nav: a button where pages switch in place, a link elsewhere. */
-function PageLink({ id, here, onPage, className, children }: { id: Page; here: Page | "waitlist"; onPage?: (p: Page) => void; className: (active: boolean) => string; children: React.ReactNode }) {
+function PageLink({ id, here, onPage, className, children }: { id: Page; here: Page | AdminPage; onPage?: (p: Page) => void; className: (active: boolean) => string; children: React.ReactNode }) {
   const active = here === id;
   if (onPage)
     return (
@@ -127,7 +185,7 @@ export function Shell({
   waiting: number;
   gpu: GpuLeft;
   /** the page you're on */
-  here: Page | "waitlist";
+  here: Page | AdminPage;
   /** switches pages in place; without it, the pages are links to the Studio */
   onPage?: (p: Page) => void;
   /** the search box, when it searches in place; without it, searching opens Explore */
@@ -195,7 +253,7 @@ export function Shell({
               {label}
             </PageLink>
           ))}
-          {viewer.isAdmin && <WaitlistLink waiting={waiting} active={here === "waitlist"} />}
+          {viewer.isAdmin && <AdminLinks waiting={waiting} here={here} />}
         </nav>
         <div className="flex-1" />
         <div className="space-y-2 p-2">
@@ -257,7 +315,7 @@ export function Shell({
               {label}
             </PageLink>
           ))}
-          {viewer.isAdmin && <WaitlistLink waiting={waiting} active={here === "waitlist"} compact />}
+          {viewer.isAdmin && <AdminLinks waiting={waiting} here={here} compact />}
         </nav>
 
         <main ref={mainRef} className="flex-1 overflow-y-auto">

@@ -66,7 +66,7 @@ function Body({ access, methods }: { access: Exclude<Access, { state: "in" }>; m
             ))}
           </div>
           <p className="mt-5 text-xs leading-5 text-subtle">
-            Your name and email are kept to run the waitlist, and once you're in, what you make is kept in your private Library. No passwords. By continuing you agree to the{" "}
+            Your name and email are kept to run the waitlist, and once you're in, what you make is kept in your own Library, and in a log I can see while it's being tested. No passwords. By continuing you agree to the{" "}
             <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
               Terms
             </Link>{" "}
