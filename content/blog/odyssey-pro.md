@@ -79,7 +79,7 @@ NVIDIA built it for a machine with eight GPUs. It can run on one, but nobody has
 
 ## Where you can use it
 
-H3's licence doesn't allow it to be used in the US, the EU, the UK or South Korea. Visitors from those places get OdysseyXL instead, and Bloom tells them so before anything is made.
+Everywhere. H3's standard licence leaves out the US, the EU, the UK and South Korea, so at launch visitors there got OdysseyXL instead. MiniMax has since given Odyssey Pro a licence that covers every country, so nobody is turned away because of where they are.
 
 ## Is it actually better?
 

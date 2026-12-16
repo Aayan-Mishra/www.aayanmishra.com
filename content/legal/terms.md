@@ -16,8 +16,6 @@ The site and everything on it are free, and they're built and run by one person.
 - they can change, pause or stop at any time, without notice;
 - everyone shares a limited amount of computer time each day, so there are limits on how much you can make, and things may be unavailable when the day's time runs out.
 
-Odyssey Pro isn't offered in some countries: currently the United States, the United Kingdom, the European Union and South Korea. Visitors there are given OdysseyXL instead.
-
 # Odyssey Playground
 
 Odyssey Playground is invite-only. To use it you sign in with Google or GitHub and join the waitlist, and I decide who gets in. I can stop letting people in, or take someone's access away, at any time and for any reason, including for breaking these terms.
@@ -39,7 +37,7 @@ Don't use the site to make, or try to make, anything that:
 
 And don't:
 
-- try to get around the site's limits, safety checks or country rules (for example by hiding where you are);
+- try to get around the site's limits or safety checks;
 - call the site's tools from your own code, scripts or bots, or overload them;
 - try to break into, attack, or find weaknesses in the site or its services (if you find a security problem by accident, please tell me);
 - use Bloom to find out personal information about other people.

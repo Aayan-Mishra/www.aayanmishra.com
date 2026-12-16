@@ -86,27 +86,6 @@ export const MODE_NAMES: Record<Mode, string> = {
   quality: "Odyssey Pro (quality)",
 };
 
-// MiniMax H3's licence (which Odyssey Pro runs on) doesn't cover the US, the EU, the UK or South Korea,
-// so visitors there get OdysseyXL instead, and the Odyssey Pro Space is never asked.
-const PRO_EXCLUDED = new Set([
-  // United States, with its territories
-  "US", "PR", "GU", "VI", "AS", "MP", "UM",
-  // United Kingdom
-  "GB",
-  // Republic of Korea
-  "KR",
-  // European Union: the 27 member states, then the parts of it that have their own country codes
-  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
-  "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
-  "GF", "GP", "MQ", "RE", "YT", "MF", "AX",
-]);
-
-/** Whether Odyssey Pro may be used for a visitor in `country` (lib/server/request.ts countryOf). */
-export const proAllowedIn = (country: string) => !PRO_EXCLUDED.has(country);
-
-/** What Bloom says first when a visitor's request goes to OdysseyXL because of where they are. */
-export const PRO_UNAVAILABLE = "Sorry! But Odyssey Pro isn't available in your location; the request has been routed to OdysseyXL.";
-
 const ASPECTS: Aspect[] = ["square", "portrait", "landscape"];
 const KINDS: Kind[] = ["image", "video", "either"];
 const MODES: Mode[] = ["odysseyxl", "pro", "quality"];
@@ -138,8 +117,6 @@ export const modelLabel = (model?: string) => {
   return v ? `OdysseyXL ${v.includes(".") ? v : `${v}.0`}` : "OdysseyXL";
 };
 
-/** Runs the tool, which only gets things ready: the step's labels and result, what the model reads, and
- *  `notice`, a line Bloom says first when Odyssey Pro isn't allowed where the visitor is (`proAllowed`). */
 /** Odyssey Pro's share of today's GPU time is used up (lib/server/gpu-budget.ts), said word for word. */
 export const proResting = (back: string) =>
   `Odyssey Pro has used today's GPU time, so the request has been routed to OdysseyXL. Odyssey Pro is back ${back}.`;
@@ -147,9 +124,12 @@ export const proResting = (back: string) =>
 // an earlier reply in the chat may have said Odyssey Pro was rerouted; the model copies it unless told not to
 const NOTHING_ROUTED = "Nothing was rerouted this time, whatever an earlier reply said: don't say Odyssey Pro is unavailable, used up or rerouted.";
 
+// Odyssey Pro used to be kept from some countries; chats from then may still carry this line
+const OLD_UNAVAILABLE = "Sorry! But Odyssey Pro isn't available in your location; the request has been routed to OdysseyXL.";
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NOTICES = new RegExp(
-  [escape(PRO_UNAVAILABLE), proResting("\u0000").split("\u0000").map(escape).join("[^.\\n]*")].map((n) => `\\s*${n}`).join("|"),
+  [escape(OLD_UNAVAILABLE), proResting("\u0000").split("\u0000").map(escape).join("[^.\\n]*")].map((n) => `\\s*${n}`).join("|"),
   "g",
 );
 
@@ -160,17 +140,16 @@ export const withoutNotices = (reply: string) => reply.replace(NOTICES, "");
 /** Whether each mode may start today without eating into the GPU time held back for Aayan, and when it's back. */
 export type Budget = { pro: boolean; xl: boolean; quality?: boolean; back: string };
 
-export function startImage(args: Record<string, unknown>, { proAllowed = true, budget }: { proAllowed?: boolean; budget?: Budget } = {}) {
+/** Runs the tool, which only gets things ready: the step's labels and result, what the model reads, and
+ *  `notice`, a line Bloom says first when Odyssey Pro has used today's GPU time. */
+export function startImage(args: Record<string, unknown>, { budget }: { budget?: Budget } = {}) {
   const { mode: asked, ...request } = imageRequest(args);
-  const proOpen = proAllowed && (budget?.pro ?? true);
+  const proOpen = budget?.pro ?? true;
   const xlOpen = xlReady() && (budget?.xl ?? true);
-  // where Odyssey Pro isn't allowed, or has used today's GPU time, everything goes to OdysseyXL, which only
-  // makes still images
+  // once Odyssey Pro has used today's GPU time, everything goes to OdysseyXL, which only makes still images
   const notice =
     proReady() && !proOpen && xlOpen && asked !== "odysseyxl" && !request.model
-      ? proAllowed
-        ? proResting(budget?.back ?? "tomorrow")
-        : PRO_UNAVAILABLE
+      ? proResting(budget?.back ?? "tomorrow")
       : undefined;
   if (!proOpen && request.kind !== "image") request.kind = "image";
   const video = request.kind === "video";
@@ -187,7 +166,7 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
   );
 
   if (!request.prompt || !modes.length) {
-    const resting = !!budget && ((proReady() && proAllowed && !budget.pro) || (xlReady() && !budget.xl));
+    const resting = !!budget && ((proReady() && !budget.pro) || (xlReady() && !budget.xl));
     const error = !request.prompt
       ? "There was no prompt, so nothing was made."
       : resting
@@ -226,7 +205,7 @@ export function startImage(args: Record<string, unknown>, { proAllowed = true, b
 
 // --- Making it (app/api/odyssey/route.ts) --------------------------------------------------------
 
-type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "unavailable" | "resting" | "warming" | "gone";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "resting" | "warming" | "gone";
 
 const FAILURES: Record<Failure, string> = {
   not_connected: "It isn't connected on this site right now.",
@@ -238,7 +217,6 @@ const FAILURES: Record<Failure, string> = {
   failed: "It couldn't be made just now.",
   limited: "You've made a few in the last few minutes. Try again in a little while.",
   expired: "This request has expired. Ask Bloom again.",
-  unavailable: "Odyssey Pro isn't available in your location.",
   resting: "It has used today's GPU time. Try again tomorrow.",
   warming: "The 2K upscaler is still getting ready. Try again later.",
   gone: "That video is no longer on the Space, so it can't be upscaled. Ask Bloom again.",
@@ -247,7 +225,7 @@ const FAILURES: Record<Failure, string> = {
 export const failed = (why: Failure, message?: string, resting?: string): Failed => ({
   error: message || FAILURES[why],
   ...(why === "resting" && resting && { resting }),
-  retry: !["unsafe", "bad_request", "expired", "unavailable", "resting", "gone"].includes(why),
+  retry: !["unsafe", "bad_request", "expired", "resting", "gone"].includes(why),
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);

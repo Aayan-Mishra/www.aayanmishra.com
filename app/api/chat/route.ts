@@ -12,8 +12,8 @@ import { allow, allowPhoto, endedReason, markEnded } from "@/lib/server/guard";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
 import { backIn, COST, visitorsMay } from "@/lib/server/gpu-budget";
-import { proAllowedIn, startImage, withoutNotices } from "@/lib/server/odyssey";
-import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
+import { startImage, withoutNotices } from "@/lib/server/odyssey";
+import { sameOrigin, visitorOf } from "@/lib/server/request";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
 import { profile } from "@/lib/portfolio";
@@ -290,7 +290,7 @@ export async function POST(req: Request) {
                 visitorsMay(COST.proVideo + COST.upscale),
                 backIn(),
               ]);
-              const ready = startImage(args, { proAllowed: proAllowedIn(countryOf(req)), budget: { pro, xl, quality, back } });
+              const ready = startImage(args, { budget: { pro, xl, quality, back } });
               const { args: a, label, doneLabel, result, forModel, meta } = ready;
               send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });

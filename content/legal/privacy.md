@@ -10,13 +10,13 @@ The short version: you can read the site and talk to Bloom without signing in, a
 
 # What the site collects, and why
 
-**When you visit any page.** The site is hosted by Vercel. Like any web host, Vercel's servers see your IP address, your browser, the pages you open and roughly where you are (your country), and keep short-lived logs of this to run and protect the site. The site uses your country for one thing: Odyssey Pro isn't offered in some countries (see the [Terms](/terms)), and visitors there are given OdysseyXL instead. Your choice of light or dark mode is saved in your own browser.
+**When you visit any page.** The site is hosted by Vercel. Like any web host, Vercel's servers see your IP address, your browser, the pages you open and roughly where you are (your country), and keep short-lived logs of this to run and protect the site. The site itself doesn't use your country. Your choice of light or dark mode is saved in your own browser.
 
 **When you talk to Bloom.** What you type is sent to this site's server, which sends the conversation to an AI provider to write Bloom's reply: Groq, or Cloudflare when Groq is busy. Your conversation stays in the page you're using: the site doesn't save it, and it's gone when you close or reload the page. To stop anyone using up the site's free allowance, the server counts recent messages by IP address in its memory for a short time. If Bloom ends a conversation because it broke the rules, the server logs the conversation's ID, the reason, and a one-line note about what happened.
 
 Please don't share private details about yourself or anyone else with Bloom: it doesn't need them.
 
-**When Bloom makes a picture or video.** A description of what to make is sent to Hugging Face, whose computers make it with my models (OdysseyXL and Odyssey Pro). The finished picture or video is sent back to your browser, and lives there until you close or reload the page. This site doesn't store it; Hugging Face may keep a copy for a short time while it's being made and sent.
+**When Bloom makes a picture or video.** A description of what to make is sent to Hugging Face, whose computers make it with my models (OdysseyXL and Odyssey Pro), on my own Spaces there. The finished picture or video is sent back to your browser, and lives there until you close or reload the page. This site doesn't store it. The Odyssey Pro Space keeps each full-size picture and video it makes for up to a day, so it can be downloaded, then deletes it. It also keeps each request's description and progress in its memory for 30 minutes.
 
 **When you send Bloom a photo.** If you ask Stallion (my fighter-jet detector) to look at a photo, the photo goes straight to Ultralytics, which runs Stallion, and the result comes back to you. This site never stores the photo.
 
@@ -28,7 +28,7 @@ Please don't share private details about yourself or anyone else with Bloom: it 
 
 If you join the waitlist, it also keeps your answer to "What would you like to make?", whether you've been let in, and the dates you joined and were let in. Signing in sets cookies on the Playground that keep you signed in; they're needed for it to work, and they aren't used for anything else. I can see the names, emails and answers of people on the waitlist, so I can decide who to let in.
 
-**When you make something in Odyssey Playground.** Your description goes to Hugging Face to make it, as above. The finished picture or video is then saved to your Library, which Supabase stores for me: the file itself, and the list of what's in your Library (each description, its size and when you made it). The site shows your Library to you and nobody else, and you can delete anything in it at any time. I can reach that storage because I run it, but I only look at what's in someone's Library when I have to: to fix something that's broken, or because something there may break the [Terms](/terms).
+**When you make something in Odyssey Playground.** Your description goes to Hugging Face to make it, as above. The finished picture or video is then saved to your Library, which Supabase stores for me: the file itself (a picture is kept at full size as well as a smaller copy), and the list of what's in your Library (each description, its size and when you made it). The site shows your Library to you and nobody else, and you can delete anything in it at any time. I can reach that storage because I run it, but I only look at what's in someone's Library when I have to: to fix something that's broken, or because something there may break the [Terms](/terms).
 
 **When you email me.** I keep your email and my reply, like anyone would.
 
@@ -58,6 +58,7 @@ I don't sell your information, I don't use it for advertising, and I don't share
 # How long it's kept
 
 - **Bloom's conversations, pictures and videos:** not kept by this site at all. They're gone when you close or reload the page.
+- **Pictures and videos on Hugging Face:** up to a day on my Odyssey Pro Space, then deleted automatically.
 - **Your Playground Library:** until you delete it. If your access to the Playground ends, or you ask me to delete your account, everything in it is deleted too.
 - **Server logs:** only as long as Vercel keeps them, which is a short time.
 - **Playground accounts and the waitlist:** until you ask me to delete yours, or until I close the Playground and delete them.

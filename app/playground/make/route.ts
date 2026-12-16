@@ -14,7 +14,6 @@ import { LIBRARY_LIMIT_BYTES, libraryUsed, myVideo, save2K, saveMade } from "@/l
 import {
   fetchUpscaled,
   imageRequest,
-  proAllowedIn,
   proReady,
   proStatus,
   qualityReady,
@@ -23,7 +22,7 @@ import {
   upscaleOutcome,
 } from "@/lib/server/odyssey";
 import { getAccess } from "@/lib/server/playground-access";
-import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
+import { sameOrigin, visitorOf } from "@/lib/server/request";
 import { storageReady } from "@/lib/server/storage";
 import { sign, verify } from "@/lib/server/tickets";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
@@ -58,7 +57,6 @@ export async function POST(req: Request) {
   if (body.action === "make") {
     if (!proReady()) return oops("Odyssey Pro isn't connected right now.", false);
     if (!storageReady()) return oops("The Library isn't set up yet, so nothing can be saved.", false);
-    if (!proAllowedIn(countryOf(req))) return oops("Odyssey Pro isn't available in your location.", false, 403);
 
     const kind = body.kind === "image" || body.kind === "video" ? body.kind : "either";
     const request = imageRequest({ prompt: body.prompt, kind, aspect: body.aspect });
@@ -87,7 +85,6 @@ export async function POST(req: Request) {
   if (body.action === "2k") {
     if (!qualityReady()) return oops("2K isn't switched on yet.", false);
     if (!storageReady()) return oops("The Library isn't set up yet, so nothing can be saved.", false);
-    if (!proAllowedIn(countryOf(req))) return oops("Odyssey Pro isn't available in your location.", false, 403);
     const id = typeof body.id === "string" && UUID.test(body.id) ? body.id : null;
     if (!id) return oops("Bad request.", false, 400);
 

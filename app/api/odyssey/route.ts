@@ -13,7 +13,6 @@ import { allowImage, allowPoll, allowPro, allowQuality, allowUpscale } from "@/l
 import {
   failed,
   makeXL,
-  proAllowedIn,
   proReady,
   proStatus,
   qualityReady,
@@ -26,7 +25,7 @@ import {
   upscaleStatus,
   xlReady,
 } from "@/lib/server/odyssey";
-import { countryOf, sameOrigin, visitorOf } from "@/lib/server/request";
+import { sameOrigin, visitorOf } from "@/lib/server/request";
 
 export const maxDuration = 60;
 
@@ -65,8 +64,6 @@ export async function POST(req: Request) {
         return json(made);
       }
       if (!proReady()) return json(failed("not_connected"));
-      // the chat never offers Odyssey Pro where it isn't allowed; this stops a request sent by hand
-      if (!proAllowedIn(countryOf(req))) return json(failed("unavailable"), 403);
       // quality: a landscape video, then its 2K upscale, so there must be room for both
       const quality = body.quality === true;
       if (quality && (!qualityReady() || request.kind !== "video" || (request.aspect && request.aspect !== "landscape")))
@@ -92,7 +89,6 @@ export async function POST(req: Request) {
       const clip = signedUpscale(body.file, body.prompt, body.ticket);
       if (!clip) return json(failed("expired"), 403);
       if (!qualityReady()) return json(failed("not_connected"));
-      if (!proAllowedIn(countryOf(req))) return json(failed("unavailable"), 403);
       if (!(await visitorsMay(COST.upscale))) {
         const back = await backIn();
         return json(failed("resting", `The 2K upscaler has used today's GPU time. It's back ${back}.`, back));

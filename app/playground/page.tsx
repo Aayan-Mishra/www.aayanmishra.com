@@ -3,13 +3,12 @@
 // (lib/server/playground-access.ts). What people make is saved to their Library (lib/server/library.ts).
 
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { Gate } from "@/components/playground/gate";
 import { isPage } from "@/components/playground/pages";
 import { Studio } from "@/components/playground/studio";
 import { profile } from "@/lib/portfolio";
 import { LIBRARY_LIMIT_BYTES, myLibrary } from "@/lib/server/library";
-import { proAllowedIn, proReady, qualityReady } from "@/lib/server/odyssey";
+import { proReady, qualityReady } from "@/lib/server/odyssey";
 import { getAccess, signInMethods } from "@/lib/server/playground-access";
 import { gpuLeft } from "@/lib/server/playground-gpu";
 import { storageReady } from "@/lib/server/storage";
@@ -27,21 +26,18 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
   const access = await getAccess();
   if (access.state === "in") {
     const { page, q } = await searchParams;
-    const [library, gpu, country] = await Promise.all([
+    const [library, gpu] = await Promise.all([
       myLibrary().catch((e) => {
         console.error("[playground] library:", e instanceof Error ? e.message : e);
         return null;
       }),
       gpuLeft(),
-      headers().then((h) => (h.get("x-vercel-ip-country") ?? "").trim().toUpperCase()),
     ]);
     const closed = !proReady()
       ? "Odyssey Pro isn't connected right now."
       : !storageReady()
         ? "The Library isn't set up yet, so making is paused."
-        : !proAllowedIn(country)
-          ? "Odyssey Pro isn't available in your location."
-          : undefined;
+        : undefined;
     return (
       <Studio
         viewer={access.viewer}
