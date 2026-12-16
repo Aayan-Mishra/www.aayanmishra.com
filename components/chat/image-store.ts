@@ -7,6 +7,7 @@
 // (quality) then shows that video while the OdysseyXL Space redraws it at 2K, and swaps it in.
 
 import type { Aspect, ImageRequest, Made, Mode, ProStatus, UpscaleStatus } from "@/lib/server/odyssey";
+import { getMegapixels } from "./picture-size";
 
 type ProStage = "waiting" | "planning" | "drawing" | "checking" | "fixing" | "filming";
 const STAGES: ProStage[] = ["waiting", "planning", "drawing", "checking", "fixing", "filming"];
@@ -156,7 +157,13 @@ export async function make(id: string, mode: Mode, request: ImageRequest, ticket
       return;
     }
 
-    const queued = await post({ action: "pro", request, ticket, ...(mode === "quality" && { quality: true }) });
+    // a picture is made at the size picked in the chat box (a video ignores it)
+    const queued = await post({
+      action: "pro",
+      request,
+      ticket,
+      ...(mode === "quality" ? { quality: true } : { megapixels: getMegapixels() }),
+    });
     if (typeof queued.job !== "string") return fail(id, mode, queued);
     let status: ProStage = "waiting";
     let checks: string[] = [];

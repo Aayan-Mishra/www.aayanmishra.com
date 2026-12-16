@@ -30,7 +30,7 @@ from PIL import Image
 
 from . import media
 from .errors import Refused
-from .h3 import IMAGE_SIZES, KEYFRAME_SIZES, VIDEO_SIZES
+from .h3 import KEYFRAME_SIZES, PICTURE_SIZES, VIDEO_SIZES
 from .prompts import START_FRAME
 
 MAX_REQUEST_CHARS = 600
@@ -143,7 +143,17 @@ def read_seed(value) -> int:
     return seed if 0 <= seed < 2**31 else random.randrange(2**31)
 
 
-def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: int = -1, check: bool = True) -> Iterator[dict]:
+def read_megapixels(value) -> int:
+    """The size a picture was asked for at, in megapixels: one of PICTURE_SIZES, or 16."""
+    try:
+        mp = int(float(value))
+    except (TypeError, ValueError):
+        return 16
+    return mp if mp in PICTURE_SIZES else 16
+
+
+def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: int = -1, check: bool = True,
+        megapixels: int = 16) -> Iterator[dict]:
     """Makes what `request` asks for, yielding where it's got to:
 
       {"status": "planning"}
@@ -154,12 +164,14 @@ def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: 
       {"status": "done", ..., "image": PIL image | "video": MP4 bytes, "seed", "width", "height",
        "seconds", "checks": [{"item", "ok", "note", "fixed"}], "fixed": n}
 
-    where ... is {"kind", "aspect", "prompt"}. Raises Refused for requests it won't make."""
+    where ... is {"kind", "aspect", "prompt"}. An image is `megapixels` big (4, 8 or 16); a video's
+    opening frame is always 4 MP. Raises Refused for requests it won't make."""
     started = time.perf_counter()
     request = read_request(request)
     want = choice(want, ("image", "video", "auto"), "auto")
     aspect = choice(aspect, ("square", "portrait", "landscape"), "")
     seed = read_seed(seed)
+    megapixels = read_megapixels(megapixels)
 
     yield {"status": "planning"}
     planned = parse_plan(steps.plan(request, want, aspect), want, aspect)
@@ -168,7 +180,7 @@ def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: 
     items = planned["checks"] if check else []
 
     # the picture: the image itself, or a video's opening frame
-    width, height = (KEYFRAME_SIZES if video else IMAGE_SIZES)[planned["aspect"]]
+    width, height = (KEYFRAME_SIZES if video else PICTURE_SIZES[megapixels])[planned["aspect"]]
     picture_prompt = planned["keyframe"] if video else planned["prompt"]
     yield {"status": "drawing", **shown}
     picture = steps.draw(picture_prompt, width, height, seed)

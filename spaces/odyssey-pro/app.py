@@ -17,9 +17,10 @@ API (Gradio's HTTP API; send `Authorization: Bearer hf_...` so GPU time counts a
 
 A request runs as a background job, because a video takes minutes: longer than most clients wait.
 
-  POST /gradio_api/call/start   {"data": [request, want, aspect, seed, job]}
+  POST /gradio_api/call/start   {"data": [request, want, aspect, seed, job, megapixels]}
        want: "image", "video" or "auto" (Qwen4 decides); aspect: "square", "portrait", "landscape" or ""
-       (Qwen4 decides); seed: -1 for a random one; job: 32 hex characters you choose.
+       (Qwen4 decides); seed: -1 for a random one; job: 32 hex characters you choose; megapixels: an
+       image's size, 4, 8 or 16 (the default; a video ignores it).
        Don't wait for this call's result: ask for it with `result`.
   POST /gradio_api/call/result  {"data": [job]}
        -> [{"status": "waiting"}]                   queued, or no such job
@@ -29,8 +30,8 @@ A request runs as a background job, because a video takes minutes: longer than m
               fixed; "stage" says which: "drawing", "checking" (with "checks": ["..."] and "round": 1 or 2)
               or "fixing" (with "fixing": ["..."], the checks it's putting right). While filming, "filming".
           [{"status": "done", "kind", "aspect", "prompt", "image": "data:image/webp;base64,..." (a copy at
-            most 2048 px on its longest side) and "full": "/gradio_api/file=..." (the 16 MP original, kept a
-            day) or "video": "data:video/mp4;base64,...", "seed", "width", "height" (full size), "seconds",
+            most 2048 px on its longest side) and "full": "/gradio_api/file=..." (the full-size original,
+            kept a day) or "video": "data:video/mp4;base64,...", "seed", "width", "height" (full size), "seconds",
             "checks": [{"item", "ok", "note", "fixed"}], "fixed": n}]
           [{"status": "error", "error": "unsafe_prompt" | "unsafe_image" | "bad_request" | "no_plan" |
             "too_large" | "quota" | "failed", "message": "..."}]
@@ -75,7 +76,7 @@ VIDEO_GPU = {"size": "xlarge", "duration": 210}
 JOB_TTL_SECONDS = 30 * 60
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
-# Full-size pictures (16 MP, several MB) are too big to send inside the result, so they're kept here for a
+# Full-size pictures (up to 16 MP, several MB) are too big to send inside the result, so they're kept here for a
 # day and served by Gradio at /gradio_api/file=<path>, under names nobody can guess.
 FULL_DIR = Path(tempfile.gettempdir()) / "odyssey-full"
 FULL_DIR.mkdir(parents=True, exist_ok=True)
@@ -192,7 +193,7 @@ def failure(e: Exception) -> dict:
     return {"error": "failed", "message": "It couldn't be made just now."}
 
 
-def start_api(request, want, aspect, seed, job) -> dict:
+def start_api(request, want, aspect, seed, job, megapixels=16) -> dict:
     job = str(job or "")
     if not JOB_ID.match(job):
         return {"status": "error", "error": "bad_request", "message": "Send a job id of 32 hex characters."}
@@ -202,7 +203,7 @@ def start_api(request, want, aspect, seed, job) -> dict:
             return {"status": "error", "error": "bad_request", "message": "That job already exists."}
         jobs[job] = {"status": "planning", "updated": time.time()}
     try:
-        for event in agent.run(STEPS, request, want, aspect, seed):
+        for event in agent.run(STEPS, request, want, aspect, seed, megapixels=megapixels):
             set_job(job, **for_api(event))
     except Refused as e:
         set_job(job, status="error", error=e.code, message=e.message)
@@ -303,6 +304,7 @@ with gr.Blocks(title="Odyssey Pro") as demo:
         api_aspect = gr.Textbox(label="aspect")
         api_seed = gr.Number(label="seed", precision=0)
         api_job = gr.Textbox(label="job")
+        api_megapixels = gr.Number(label="megapixels", precision=0, value=16)
         api_out = gr.JSON(label="result")
         start_go, result_go = gr.Button(), gr.Button()
         # Never clicked. At startup ZeroGPU looks for @spaces.GPU functions among Gradio's own handlers,
@@ -310,7 +312,7 @@ with gr.Blocks(title="Odyssey Pro") as demo:
         gpu_text, gpu_number, gpu_image, gpu_list = gr.Textbox(), gr.Number(precision=0), gr.Image(), gr.JSON()
         plan_go, check_go, image_go, video_go = gr.Button(), gr.Button(), gr.Button(), gr.Button()
     # a few at once: each job waits for the GPU step it needs, and planning and checking are quick
-    start_go.click(start_api, [api_request, api_want, api_aspect, api_seed, api_job], api_out, api_name="start", concurrency_limit=3)
+    start_go.click(start_api, [api_request, api_want, api_aspect, api_seed, api_job, api_megapixels], api_out, api_name="start", concurrency_limit=3)
     result_go.click(result_api, [api_job], api_out, api_name="result", concurrency_limit=8)
     plan_go.click(plan_gpu, [api_request, api_want, api_aspect], gpu_text, api_visibility="private")
     check_go.click(check_gpu, [gpu_image, gpu_list, gpu_text], gpu_text, api_visibility="private")

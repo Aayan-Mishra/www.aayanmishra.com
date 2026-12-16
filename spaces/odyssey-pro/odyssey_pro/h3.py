@@ -14,6 +14,13 @@ from .runtime import Runtime, run_program
 
 # 16 MP, MiniMax's own sizes for 1:1 and 3:2: H3-Image works from 4 to 20 MP and is at its best around 16.
 IMAGE_SIZES = {"square": (4096, 4096), "portrait": (3360, 5024), "landscape": (5024, 3360)}
+# The sizes a picture can be asked for at, in megapixels, from the smallest H3-Image works at: the same
+# shapes, each halving of the megapixels taking each side down by a factor of √2 (in multiples of 16).
+PICTURE_SIZES = {
+    16: IMAGE_SIZES,
+    8: {"square": (2896, 2896), "portrait": (2368, 3552), "landscape": (3552, 2368)},
+    4: {"square": (2048, 2048), "portrait": (1680, 2512), "landscape": (2512, 1680)},
+}
 IMAGE_STEPS = 6  # H3-Image is distilled to 6 steps without guidance
 # A video's opening frame, drawn by H3-Image in the clip's own shape (H3 stretches it to the clip's size).
 KEYFRAME_SIZES = {"square": (2048, 2048), "portrait": (1536, 2720), "landscape": (2720, 1536)}

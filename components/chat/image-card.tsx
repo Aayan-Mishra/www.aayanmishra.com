@@ -10,6 +10,7 @@ import { ease } from "../ui/primitives";
 import { paintNoise } from "../ui/term-art";
 import { useProjectOpener } from "../project-modal";
 import { clearJob, getJob, make, subscribeJobs, upscale, type Job } from "./image-store";
+import { useMegapixels } from "./picture-size";
 import { SleepingCard, SleepingComputer } from "./sleeping-computer";
 
 const RATIOS: Record<Aspect, number> = { square: 1, portrait: 832 / 1216, landscape: 1216 / 832 };
@@ -22,7 +23,7 @@ function ready(result: unknown): Ready | null {
   return r && typeof r.ticket === "string" && r.request && Array.isArray(r.modes) && r.modes.length ? (r as Ready) : null;
 }
 
-const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how: string; alpha?: boolean }> = {
+const MODES: Record<Mode, { name: string; what: (r: ImageRequest, mp: number) => string; how: string; alpha?: boolean }> = {
   quality: {
     name: "Odyssey Pro (quality)",
     what: () => "2K video with sound · about 15 minutes",
@@ -36,8 +37,12 @@ const MODES: Record<Mode, { name: string; what: (r: ImageRequest) => string; how
   },
   pro: {
     name: "Odyssey Pro",
-    what: (r) =>
-      r.kind === "video" ? "Video with sound · about three minutes" : r.kind === "either" ? "Image or video · a few minutes" : "16 MP image · a minute or two",
+    what: (r, mp) =>
+      r.kind === "video"
+        ? "Video with sound · about three minutes"
+        : r.kind === "either"
+          ? "Image or video · a few minutes"
+          : `${mp} MP image · ${mp > 4 ? "a minute or two" : "about a minute"}`,
     how: "Agentic multimodal generation",
     alpha: true,
   },
@@ -130,6 +135,7 @@ export function ImageCard({ step }: { step: Step }) {
 }
 
 function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode: Mode) => void }) {
+  const mp = useMegapixels();
   return (
     <motion.div
       initial={still ? false : { opacity: 0 }}
@@ -156,7 +162,7 @@ function Picker({ r, still, onPick }: { r: Ready; still: boolean; onPick: (mode:
                 <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 font-normal text-muted-foreground">Alpha</span>
               )}
             </span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">{MODES[m].what(r.request)}</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">{MODES[m].what(r.request, mp)}</span>
             <span className="mt-1.5 block text-[11px] text-subtle">{MODES[m].how}</span>
           </button>
         ))}

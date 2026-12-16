@@ -9,6 +9,7 @@
 
 import { randomBytes } from "node:crypto";
 import { ODYSSEY, ODYSSEY_PRO, ODYSSEY_UPSCALE } from "../ai-config";
+import { DEFAULT_MP, type Megapixels } from "../picture-size";
 import { callSpace, fetchSpaceFile, startSpaceJob, uploadToSpace, type GradioFailure } from "./gradio";
 import { sign, verify } from "./tickets";
 
@@ -43,7 +44,7 @@ export type Made = {
   /** Odyssey Pro only: what it checked, and how many of those its fix put right */
   checks?: Check[];
   fixed?: number;
-  /** Odyssey Pro images only: the full-size original (16 MP) on the Space, kept there for a day. `src` is
+  /** Odyssey Pro images only: the full-size original (up to 16 MP) on the Space, kept there for a day. `src` is
    *  a copy at most 2048 px wide, since the original is too big to pass through here. */
   full?: string;
   /** Odyssey Pro videos only: the clip on its Space and a ticket to have it upscaled to 2K */
@@ -310,10 +311,16 @@ export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ ma
 }
 
 /** Queues an Odyssey Pro job, and returns its id with a ticket for checking on it. */
-export async function startPro(r: ImageRequest, signal: AbortSignal, quality = false): Promise<{ job: string; ticket: string } | Failed> {
+export async function startPro(
+  r: ImageRequest,
+  signal: AbortSignal,
+  quality = false,
+  megapixels: Megapixels = DEFAULT_MP,
+): Promise<{ job: string; ticket: string } | Failed> {
   const job = randomBytes(16).toString("hex");
   const want = r.kind === "either" ? "auto" : r.kind;
-  const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, "start", [r.prompt, want, r.aspect ?? "", -1, job], {
+  // a Space from before picture sizes takes only the first five, and draws at 16 MP
+  const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, "start", [r.prompt, want, r.aspect ?? "", -1, job, megapixels], {
     signal,
     timeoutMs: ODYSSEY_PRO.startTimeoutMs,
     tag: "odyssey-pro",
