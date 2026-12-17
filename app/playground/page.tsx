@@ -42,6 +42,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
       <Studio
         viewer={access.viewer}
         waiting={access.waiting}
+        agreed={access.agreed}
         library={library && { ...library, limit: LIBRARY_LIMIT_BYTES }}
         gpu={gpu}
         twoK={qualityReady()}

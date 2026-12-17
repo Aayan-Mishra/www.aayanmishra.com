@@ -1,7 +1,7 @@
 "use server";
 
-// What the Playground's forms do: join the waitlist, sign out, delete something from your Library, and
-// (admins) let people in.
+// What the Playground's forms do: join the waitlist, sign out, accept the policies, delete something from
+// your Library, and (admins) let people in.
 // Each one checks who's asking itself, and the database checks again: neither relies on the page.
 
 import { revalidatePath } from "next/cache";
@@ -10,6 +10,7 @@ import { logEvent } from "@/lib/server/events";
 import { deleteMine, forgetLibrary } from "@/lib/server/library";
 import { getAccess, isAdmin } from "@/lib/server/playground-access";
 import { supabase, supabaseEnv } from "@/lib/server/supabase";
+import { AGREEMENT, POLICIES } from "@/lib/playground-policies";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DECISIONS = new Set(["waiting", "approved", "declined"]);
@@ -32,6 +33,22 @@ export async function signOut() {
     await db.auth.signOut({ scope: "local" });
   }
   redirect("/playground");
+}
+
+/** Records that the signed-in person has read and accepted the Privacy Policy, the Terms and the Testing
+ *  Policy, once they've ticked all three. Only for people let in; the database checks that again. */
+export async function agree(form: FormData): Promise<{ ok: boolean }> {
+  if (!POLICIES.every((p) => form.get(p.field) === "on")) return { ok: false };
+  const access = await getAccess();
+  if (access.state !== "in") return { ok: false };
+  if (access.agreed) return { ok: true };
+  const db = await supabase();
+  const { error } = await db.rpc("accept_playground_policies", { policy_version: AGREEMENT });
+  if (error) {
+    console.error("[playground] agree:", error.message);
+    return { ok: false };
+  }
+  return { ok: true };
 }
 
 /** Admins: let someone in, decline them, or put them back on the list. */

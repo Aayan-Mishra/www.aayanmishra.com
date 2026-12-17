@@ -297,6 +297,10 @@ export function Shell({
             <Link href="/terms" className="hover:text-foreground">
               Terms
             </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/testing-policy" className="hover:text-foreground">
+              Testing Policy
+            </Link>
           </p>
         </div>
       </aside>

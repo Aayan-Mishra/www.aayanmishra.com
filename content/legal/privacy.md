@@ -1,6 +1,6 @@
 ---
 title: Privacy Policy
-updated: 2026-12-16
+updated: 2026-12-17
 summary: What this site collects, why, who it goes to, and how to have it deleted.
 ---
 
@@ -28,6 +28,8 @@ Please don't share private details about yourself or anyone else with Bloom: it 
 
 If you join the waitlist, it also keeps your answer to "What would you like to make?", whether you've been let in, and the dates you joined and were let in. Signing in sets cookies on the Playground that keep you signed in; they're needed for it to work, and they aren't used for anything else. I can see the names, emails and answers of people on the waitlist, so I can decide who to let in.
 
+**When you're let in to Odyssey Playground.** Before you use it, you're asked to confirm that you've read and accepted the [Terms](/terms), this policy and the Playground's [Testing Policy](/testing-policy). Supabase keeps a note of which version of them you accepted and when, as a record that you did.
+
 **When you make something in Odyssey Playground.** Your description goes to Hugging Face to make it, as above. The finished picture or video is then saved to your Library, which Supabase stores for me: the file itself (a picture is kept at full size as well as a smaller copy), and the list of what's in your Library (each description, its size and when you made it). The site shows your Library to you, other people using the Playground can't see it, and you can delete anything in it at any time. So that everyone gets a fair turn, Supabase also keeps a note of how much GPU time each thing you start uses, and when, to count it against your daily share, and recent requests from your account are counted the same way as IP addresses above.
 
 **The Playground's log.** While the Playground is being tested, Supabase also keeps a log of what happens in it: each time you start something, what you asked for, whether it was made, didn't work or was refused (and why), how long it took and how much GPU time it used, and when you delete something. The log is kept for 90 days, even if you delete the thing it's about. I, and anyone else I make an admin of the Playground, can see the log, along with what's in your Library, who has signed in and when, and how much each person has made. We use it to run the test: to see how the Playground is being used and how well it works, to fix what's broken, and to stop anything that breaks the [Terms](/terms). It isn't used for anything else.
@@ -50,7 +52,7 @@ Only the services the site needs to work:
 | [Groq](https://groq.com/privacy-policy/) and [Cloudflare](https://www.cloudflare.com/privacypolicy/) | Write Bloom's replies | What you say to Bloom |
 | [Hugging Face](https://huggingface.co/privacy) | Makes pictures and videos | The description of what to make |
 | [Ultralytics](https://www.ultralytics.com/legal/privacy) | Runs Stallion | Photos you ask Stallion to look at |
-| [Supabase](https://supabase.com/privacy) | Stores Playground accounts, the waitlist and each person's Library | Your name, email, profile picture link, waitlist answer, what you make in the Playground with its descriptions, how much GPU time it used, the Playground's log, and scrambled counts of recent requests |
+| [Supabase](https://supabase.com/privacy) | Stores Playground accounts, the waitlist and each person's Library | Your name, email, profile picture link, waitlist answer, when you accepted the Playground's policies, what you make in the Playground with its descriptions, how much GPU time it used, the Playground's log, and scrambled counts of recent requests |
 | [Google](https://policies.google.com/privacy) or [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Sign you in | That you're signing in to the Playground |
 
 Each one handles your information under its own privacy policy, linked above. Most of them are based in, or keep data in, the United States and other countries outside Australia.
@@ -67,6 +69,7 @@ I don't sell your information, I don't use it for advertising, and I don't share
 - **Request counts (scrambled):** about a week, then deleted.
 - **Server logs:** only as long as Vercel keeps them, which is a short time.
 - **Playground accounts and the waitlist:** until you ask me to delete yours, or until I close the Playground and delete them.
+- **When you accepted the Playground's policies:** as long as your Playground account, so there's a record of it.
 - **Emails:** in my inbox, until I delete them.
 
 # Your choices and rights

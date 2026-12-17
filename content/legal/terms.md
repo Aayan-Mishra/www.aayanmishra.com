@@ -1,6 +1,6 @@
 ---
 title: Terms of Service
-updated: 2026-12-16
+updated: 2026-12-17
 summary: The rules for using aayanmishra.com, Bloom, the picture and video tools, and Odyssey Playground.
 ---
 
@@ -23,6 +23,8 @@ Odyssey Playground is invite-only. To use it you sign in with Google or GitHub a
 You need to be at least 13 to sign in, and if you're under 18 you need a parent's or guardian's permission. Your account is just for you: don't share it, or let anyone else use the Playground through it.
 
 While the Playground is being tested, I and any other admins can see what you ask for and what you make in it, to run the test, fix problems and stop misuse. The [Privacy Policy](/privacy) explains what's kept and for how long.
+
+While it's in beta, the Playground also has a [Testing Policy](/testing-policy), with extra rules for the people testing it: for example, what you make there can't be used commercially during the beta. Before you use the Playground, you're asked to confirm that you've read and accepted it, these terms and the Privacy Policy.
 
 # Using the site fairly
 
@@ -50,7 +52,7 @@ Bloom and the image tools try to refuse things like these, and Bloom may end a c
 
 **Your requests.** You're responsible for what you type, ask for and send, and you must have the right to send it (for example, a photo you send to Stallion should be yours, or one you're allowed to share). I don't claim ownership of it.
 
-**Pictures and videos.** I don't claim ownership of the pictures and videos you make. You can use them for personal, non-commercial things, like sharing them, posting them or keeping them. Ask me first if you'd like to use them commercially.
+**Pictures and videos.** I don't claim ownership of the pictures and videos you make. You can use them for personal, non-commercial things, like sharing them, posting them or keeping them. Ask me first if you'd like to use them commercially, except for what you make in Odyssey Playground during its beta, which can't be used commercially (see the [Testing Policy](/testing-policy)).
 
 Some things to know:
 

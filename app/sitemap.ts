@@ -1,5 +1,6 @@
 // /sitemap.xml: tells search engines which pages exist: the main page (chat and Regular mode
-// share it), each project's own page, the blog, each post, the status page, and the privacy and terms pages.
+// share it), each project's own page, the blog, each post, the status page, and the privacy, terms and
+// testing policy pages.
 import type { MetadataRoute } from "next";
 import { getPosts } from "@/lib/blog";
 import { getLegal } from "@/lib/legal";
@@ -23,7 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.6,
     })),
     { url: `${SITE_URL}/status`, lastModified: new Date(updated), changeFrequency: "daily", priority: 0.4 },
-    ...(["privacy", "terms"] as const).map((name) => ({
+    ...(["privacy", "terms", "testing-policy"] as const).map((name) => ({
       url: `${SITE_URL}/${name}`,
       lastModified: new Date(getLegal(name).updated),
       changeFrequency: "yearly" as const,

@@ -4,6 +4,7 @@
 
 import { connection } from "next/server";
 import { cache } from "react";
+import { AGREEMENT } from "../playground-policies";
 import { supabase, supabaseEnv } from "./supabase";
 
 /** Ways to sign in, in the order the buttons show. A button only shows once its way is turned on in
@@ -41,8 +42,9 @@ export type Access =
   | { state: "new"; viewer: Viewer }
   | { state: "waiting"; viewer: Viewer; joinedAt: string; note: string | null }
   | { state: "declined"; viewer: Viewer }
-  /** let in (or an admin); `waiting` is how many are on the list, for admins. `userId` stays on the server. */
-  | { state: "in"; viewer: Viewer; waiting: number; userId: string };
+  /** let in (or an admin); `waiting` is how many are on the list, for admins. `userId` stays on the server.
+   *  `agreed`: they've accepted the policies as they are now (lib/playground-policies.ts) */
+  | { state: "in"; viewer: Viewer; waiting: number; userId: string; agreed: boolean };
 
 export type Person = {
   user_id: string;
@@ -53,6 +55,10 @@ export type Person = {
   joined_at: string;
   decided_at: string | null;
 };
+
+/** the database's answer when a table hasn't been made yet */
+const NO_TABLE = new Set(["42P01", "PGRST205"]);
+let warnedAgreements = false;
 
 function nameOf(email: string | null, meta: Record<string, unknown> | undefined) {
   for (const k of ["full_name", "name", "user_name"]) {
@@ -75,12 +81,20 @@ export const getAccess = cache(async (): Promise<Access> => {
     if (!claims?.sub) return { state: "signed-out" };
     const email = typeof claims.email === "string" ? claims.email : null;
 
-    const [row, admin] = await Promise.all([
+    const [row, admin, agreement] = await Promise.all([
       db.from("playground_access").select("status, note, joined_at").eq("user_id", claims.sub).maybeSingle(),
       db.rpc("is_playground_admin"),
+      db.from("playground_agreements").select("version").eq("user_id", claims.sub).eq("version", AGREEMENT).maybeSingle(),
     ]);
     if (row.error) throw row.error;
     if (admin.error) throw admin.error;
+    // until the agreements' SQL has been run there's nowhere to record it, so nobody is asked
+    const noTable = !!agreement.error && NO_TABLE.has(agreement.error.code);
+    if (agreement.error && !noTable) throw agreement.error;
+    if (noTable && !warnedAgreements) {
+      warnedAgreements = true;
+      console.warn("[playground] the agreements table isn't there yet, so nobody is asked to accept the policies: run supabase/migrations/…_playground_agreements.sql");
+    }
     const isAdmin = admin.data === true;
     const viewer: Viewer = { name: nameOf(email, claims.user_metadata), email, isAdmin };
     const mine = row.data as Pick<Person, "status" | "note" | "joined_at"> | null;
@@ -91,7 +105,7 @@ export const getAccess = cache(async (): Promise<Access> => {
         const { count } = await db.from("playground_access").select("user_id", { count: "exact", head: true }).eq("status", "waiting");
         waiting = count ?? 0;
       }
-      return { state: "in", viewer, waiting, userId: claims.sub };
+      return { state: "in", viewer, waiting, userId: claims.sub, agreed: noTable || !!agreement.data };
     }
     if (!mine) return { state: "new", viewer };
     if (mine.status === "declined") return { state: "declined", viewer };

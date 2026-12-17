@@ -3,13 +3,18 @@
 // Odyssey Playground: its own full-screen app, in the Playground's frame (./shell.tsx), with its pages and
 // the prompt bar floating at the bottom. What you send is made with Odyssey Pro (./making.ts) and saved to
 // your Library (lib/server/library.ts); videos there can be redrawn at 2K once that's switched on. Today's
-// GPU time (shared, and their own share) is checked every minute, and after anything starts or finishes.
+// GPU time is checked every minute, and after anything starts or finishes. Until someone has accepted the
+// policies (./agree.tsx), that's all they're asked to do. Deleting, and redrawing at 2K, ask first in the
+// Playground's own dialogs (./ask.tsx).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Clock, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { deleteItem } from "@/app/playground/actions";
 import type { LibraryItem } from "@/lib/server/library";
 import type { Viewer as Person } from "@/lib/server/playground-access";
 import { DEFAULT_MP } from "@/lib/picture-size";
+import { Agree } from "./agree";
+import { Ask, AskDelete } from "./ask";
 import { Composer, type Settings } from "./composer";
 import { Explore, type BannerAction } from "./explore";
 import { run, type Make, type MakeState, type Start } from "./making";
@@ -27,6 +32,7 @@ export function Studio({
   twoK,
   closed,
   start,
+  agreed,
 }: {
   viewer: Person;
   waiting: number;
@@ -39,6 +45,8 @@ export function Studio({
   closed?: string;
   /** the page to open on, and a search, from the address (?page=, ?q=), as other Playground pages link here */
   start?: { page?: Page; q?: string };
+  /** whether they've accepted the policies as they are now */
+  agreed: boolean;
 }) {
   const [page, setPage] = useState<Page>(start?.q ? "explore" : (start?.page ?? "explore"));
   const [query, setQuery] = useState(start?.q ?? "");
@@ -49,6 +57,12 @@ export function Studio({
   const [makes, setMakes] = useState<Make[]>([]);
   const [open, setOpen] = useState<LibraryItem | null>(null);
   const [gpuNow, setGpu] = useState(gpu);
+  const [agreedNow, setAgreed] = useState(agreed);
+  const [deleting, setDeleting] = useState<LibraryItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingNow, startDelete] = useTransition();
+  /** the 2K video being asked about, and what's being said: go ahead?, or why it can't */
+  const [twoKAsk, setTwoKAsk] = useState<{ item: LibraryItem; say: "confirm" | "share" | "time" } | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -90,7 +104,7 @@ export function Studio({
 
   // why the prompt bar can't send right now: the server's reason, or not enough GPU time left today
   const needs = gpuNow?.needs;
-  let why = closed;
+  let why = closed ?? (agreedNow ? undefined : "Accept the policies first.");
   if (!why && gpuNow && needs) {
     // their own share is what runs out first (unless the time everyone shares is lower today)
     const mine = gpuNow.share && gpuNow.minutes >= gpuNow.share.left ? gpuNow.share : null;
@@ -136,13 +150,9 @@ export function Studio({
     go("create");
   };
   const askTwoK = (item: LibraryItem) => {
-    if (gpuNow?.share && needs?.twoK && gpuNow.share.of < needs.twoK)
-      return window.alert(`2K uses about ${needs.twoK} min of GPU time, more than your share of ${gpuNow.share.of} min a day.`);
-    if (gpuNow && needs?.twoK && gpuNow.minutes < needs.twoK)
-      return window.alert(`There isn't enough GPU time left today for 2K: it uses about ${needs.twoK} min. It fills up again ${gpuNow.back}.`);
-    const uses = needs?.twoK ? `about ${needs.twoK} min` : "a lot";
-    if (window.confirm(`Redraw this video at 2K (2560×1440)? It uses ${uses} of today's shared GPU time and can take 15 minutes or more. The 2K version is saved beside this one.`))
-      makeTwoK(item);
+    if (gpuNow?.share && needs?.twoK && gpuNow.share.of < needs.twoK) return setTwoKAsk({ item, say: "share" });
+    if (gpuNow && needs?.twoK && gpuNow.minutes < needs.twoK) return setTwoKAsk({ item, say: "time" });
+    setTwoKAsk({ item, say: "confirm" });
   };
   const retry = (key: string) => {
     const m = makes.find((x) => x.key === key);
@@ -153,15 +163,22 @@ export function Studio({
       begin({ action: "make", prompt, kind, aspect, megapixels }, { prompt, kind, aspect, megapixels }, key);
     }
   };
-  const remove = async (item: LibraryItem) => {
-    if (!window.confirm("Delete this from your Library? It can't be undone.")) return;
-    const { ok } = await deleteItem(item.id);
-    if (!ok) return window.alert("It couldn't be deleted. Try again in a minute.");
-    setItems((old) => (old ?? []).filter((i) => i.id !== item.id));
-    setUsed((u) => Math.max(0, u - item.bytes));
-    setMakes((old) => old.filter((m) => !(m.phase === "done" && m.item.id === item.id)));
-    setOpen(null);
+  // deleting asks first (AskDelete), then deletes it from the Library and its file
+  const remove = (item: LibraryItem) => {
+    setDeleteError(null);
+    setDeleting(item);
   };
+  const reallyRemove = (item: LibraryItem) =>
+    startDelete(async () => {
+      setDeleteError(null);
+      const { ok } = await deleteItem(item.id);
+      if (!ok) return setDeleteError("It couldn't be deleted. Try again in a minute.");
+      setItems((old) => (old ?? []).filter((i) => i.id !== item.id));
+      setUsed((u) => Math.max(0, u - item.bytes));
+      setMakes((old) => old.filter((m) => !(m.phase === "done" && m.item.id === item.id)));
+      setDeleting(null);
+      setOpen(null);
+    });
   const closeViewer = useCallback(() => setOpen(null), []);
 
   // leaving mid-way would lose it: it's only saved when this page checks in and finds it done
@@ -206,6 +223,27 @@ export function Studio({
         {page === "benchmark" && <Benchmark />}
       </Shell>
       {open && <Viewer item={open} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} />}
+      <AskDelete item={deleting} onCancel={() => setDeleting(null)} onDelete={reallyRemove} busy={deletingNow} error={deleteError} />
+      <Ask
+        open={!!twoKAsk}
+        onCancel={() => setTwoKAsk(null)}
+        icon={twoKAsk?.say === "confirm" ? <Sparkles className="size-5" /> : <Clock className="size-5" />}
+        title={twoKAsk?.say === "confirm" ? "Make this video 2K?" : "Not enough GPU time for 2K"}
+        description={
+          twoKAsk?.say === "share"
+            ? `2K uses about ${needs?.twoK} min of GPU time, more than your share of ${gpuNow?.share?.of} min a day.`
+            : twoKAsk?.say === "time"
+              ? `It uses about ${needs?.twoK} min, and there isn't that much left today. It fills up again ${gpuNow?.back}.`
+              : `It's redrawn at 2560×1440, which uses ${needs?.twoK ? `about ${needs.twoK} min` : "a lot"} of today's GPU time and can take 15 minutes or more. The 2K version is saved beside this one.`
+        }
+        action={twoKAsk?.say === "confirm" ? "Make it 2K" : undefined}
+        onAction={() => {
+          if (twoKAsk) makeTwoK(twoKAsk.item);
+          setTwoKAsk(null);
+        }}
+        cancel={twoKAsk?.say === "confirm" ? "Cancel" : "OK"}
+      />
+      {!agreedNow && <Agree onAgreed={() => setAgreed(true)} />}
     </>
   );
 }

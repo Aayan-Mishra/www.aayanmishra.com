@@ -1,11 +1,13 @@
-// The Privacy Policy and Terms of Service: Markdown files in content/legal/, shown at /privacy and
-// /terms. To change one, edit its file and set `updated` in its header to the day you changed it.
+// The Privacy Policy, the Terms of Service and Odyssey Playground's Testing Policy: Markdown files in
+// content/legal/, shown at /privacy, /terms and /testing-policy. To change one, edit its file and set
+// `updated` in its header to the day you changed it. If people should accept it again before using the
+// Playground, change AGREEMENT in lib/playground-policies.ts too.
 
 import fs from "node:fs";
 import path from "node:path";
 import { renderMarkdown } from "./blog";
 
-export type LegalName = "privacy" | "terms";
+export type LegalName = "privacy" | "terms" | "testing-policy";
 export type LegalDoc = { title: string; updated: string; summary: string; html: string };
 
 export function getLegal(name: LegalName): LegalDoc {

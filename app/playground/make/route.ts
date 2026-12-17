@@ -6,14 +6,14 @@
 //                                                                  -> { job, ticket } | { error, retry }
 //   { action: "poll", job, ticket }           where that job is    -> { status }, and when it's done,
 //                                             saves it             -> { status: "done", item }
-// Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
-// being signed in and let in. The ticket ties a job to the person who started it. Each person also has a
-// daily share of the GPU time (lib/server/gpu-share.ts): starting something books it, and a finished job
-// gives back what it didn't use. Admins have no share: what they make comes out of the GPU time kept back
-// from visitors first, then the time everyone shares (lib/server/gpu-budget.ts). Every limit here is per
-// account and shared by all the server's instances (lib/server/rate-limit.ts), and a job that's already in
-// someone's Library is answered from there, never fetched again. What's started, made, failed or refused goes in the admins' log
-// (lib/server/events.ts).
+// Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is being
+// signed in, let in, and having accepted the policies (lib/playground-policies.ts). The ticket ties a job to
+// the person who started it. Each person also has a daily share of the GPU time (lib/server/gpu-share.ts):
+// starting something books it, and a finished job gives back what it didn't use. Admins have no share: what
+// they make comes out of the GPU time kept back from visitors first, then the time everyone shares
+// (lib/server/gpu-budget.ts). Every limit here is per account and shared by all the server's instances
+// (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there, never
+// fetched again. What's started, made, failed or refused goes in the admins' log (lib/server/events.ts).
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
 import { logEvent, type EventWhat, type Refusal } from "@/lib/server/events";
@@ -65,6 +65,8 @@ export async function POST(req: Request) {
   if (access.state !== "in") return oops("Sign in to the Playground again.", false, 401);
   const me = access.userId;
   const isAdmin = access.viewer.isAdmin;
+  // nothing new starts until they've accepted the policies; what's already running can finish
+  if (!access.agreed && body.action !== "poll") return oops("Accept the Privacy Policy, Terms and Testing Policy first.", false, 403);
 
   if (body.action === "make") {
     if (!proReady()) return oops("Odyssey Pro isn't connected right now.", false);
