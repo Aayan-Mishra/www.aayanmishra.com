@@ -6,6 +6,9 @@
 // - steps aside over text fields so the normal I-beam shows
 // - off for touch devices and for people who prefer reduced motion
 // - native cursor is hidden via the `custom-cursor` class (see globals.css)
+// - stays on top of modal dialogs (components/ui/dialog.tsx) and fullscreen videos: those are drawn in the
+//   browser's top layer, above everything else whatever its z-index, so the cursor goes there too (as a
+//   popover) and is brought back to the front whenever one opens
 
 import { useEffect, useRef, useState, type FC } from "react";
 import { motion, useSpring } from "motion/react";
@@ -101,6 +104,7 @@ export function SmoothCursor({
   const [isEnabled, setIsEnabled] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [overText, setOverText] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
 
   const cursorX = useSpring(0, springConfig);
   const cursorY = useSpring(0, springConfig);
@@ -138,6 +142,32 @@ export function SmoothCursor({
       mediaQuery.removeEventListener("change", updateEnabled);
     };
   }, []);
+
+  // in the top layer, and newest there, so nothing that opens in it covers the cursor
+  useEffect(() => {
+    const cursor = el.current;
+    if (!isEnabled || !cursor || typeof cursor.showPopover !== "function") return;
+    const toFront = () => {
+      try {
+        if (cursor.matches(":popover-open")) cursor.hidePopover();
+        cursor.showPopover();
+      } catch {}
+    };
+    toFront();
+    const opened = new MutationObserver((changes) => {
+      if (changes.some((c) => c.target instanceof HTMLDialogElement && c.target.open)) toFront();
+    });
+    opened.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    // going fullscreen hides popovers
+    document.addEventListener("fullscreenchange", toFront);
+    return () => {
+      opened.disconnect();
+      document.removeEventListener("fullscreenchange", toFront);
+      try {
+        cursor.hidePopover();
+      } catch {}
+    };
+  }, [isEnabled]);
 
   useEffect(() => {
     if (!isEnabled) {
@@ -249,9 +279,19 @@ export function SmoothCursor({
 
   return (
     <motion.div
+      ref={el}
       aria-hidden
+      popover="manual"
       style={{
         position: "fixed",
+        // a popover is centred in a box of its own by default: none of that here
+        right: "auto",
+        bottom: "auto",
+        margin: 0,
+        padding: 0,
+        border: 0,
+        background: "transparent",
+        overflow: "visible",
         left: cursorX,
         top: cursorY,
         translateX: "-50%",
