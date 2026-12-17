@@ -127,7 +127,7 @@ export const projects: Project[] = [
     period: "Dec 2026 — Present",
     summary:
       "An agentic multimodal generation system that plans a request, makes an image or a short video with sound, then checks its own work and fixes what's wrong.",
-    tags: ["Multimodal", "Agents", "ZeroGPU", "Alpha"],
+    tags: ["Multimodal", "Agents", "Image & Video", "Alpha"],
     image: "/images/projects/odyssey-pro.jpg",
     links: [],
   },

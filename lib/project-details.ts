@@ -111,21 +111,18 @@ export const projectDetails: Record<string, ProjectDetails> = {
   "odyssey-pro": {
     video: video("odyssey-pro"),
     bloom:
-      "Odyssey Pro is Aayan's agentic multimodal generation system, in alpha. Give it a short request and it plans the piece, writes its own detailed prompt, chooses between a still image and a five-second video with sound, and makes it. Then it checks its own work against what was asked for, such as the words on a sign or how many of something there are, and fixes what's wrong. It runs state-of-the-art models on one shared GPU by using quantised builds and loading only what each step needs. Videos come in two modes: fast, the 1344×768 clip, and quality, which then redraws it at 2560×1440 with NVIDIA's Open-H3-Regenerate-2K-IC, keeping its faces, text and sound. Quality is still being tested.",
+      "Odyssey Pro is Aayan's agentic multimodal generation system, in alpha. Give it a short request and it works out what you're after, plans the piece, decides whether it should be a still image or a five-second video with sound, and makes it. Then it checks the result against what was asked for, such as the words on a sign or how many of something there are, and corrects what's wrong. Images come out at 16 megapixels. Videos have two modes: Fast, and Quality, which redraws the clip at 2560×1440 while keeping its faces, text and sound. Quality is still being tested.",
     purpose:
-      "To turn a few words into a finished image or video without the person needing to write a careful prompt or pick a model. A language model plans each request: whether it should be a still or a clip, its shape, and the detailed prompt the generator needs, following the generator's own prompt-writing guide. Then the image or video model makes it, and the language model looks at the result and checks it against a short list of what the request needs. If something fails, it rewrites the prompt to fix just that and makes it again, keeping whichever version passes more checks. A video's opening frame is made and checked first, so the expensive filming only starts from a picture that has passed. Videos come in two modes. Fast is the clip itself. Quality shows that clip straight away, then has it redrawn at 2560×1440 on a second Space and swaps the sharper version in. You can try it by asking Bloom for an image or a video.",
+      "To turn a few words into a finished image or video, without the person needing to write a careful prompt or pick a model. Odyssey Pro interprets the request, plans what to make, and turns it into the detailed description its generation models need. Once something is made, it evaluates the result against what the request asked for, and if anything is off, it corrects it and tries again. Videos come in two modes. Fast is the five-second clip with sound, in about two minutes. Quality shows that clip straight away, then swaps in a sharper 2560×1440 version when it's ready. You can try it by asking Bloom for an image or a video.",
     solves:
-      "The best open image and video models need several hundred GB of GPU memory at full precision, far more than the largest GPU on Hugging Face's ZeroGPU (96 GB). Odyssey Pro runs Unsloth's quantised GGUF builds in llama.cpp and stable-diffusion.cpp, and each step loads only the models it needs, so planning and images fit on half a GPU and a video on a whole one. Images are drawn at 16 megapixels, the size H3-Image is at its best, and videos at 1344×768, the largest H3 films natively. Measured on the Space, a plan takes about 7 seconds, a 16-megapixel image about 55, checking it another 6 to 14, and a five-second video with sound about two minutes. Quality mode's upscaler is too big to sit beside H3: a 66 GB video model and a 66 GB text reader at full precision, used one after the other. It runs on the OdysseyXL Space instead, where OdysseyXL 3.0 now stays off the GPU until it's drawing, leaving the whole 96 GB card for an upscale. NVIDIA built it for eight GPUs, so running it on one is still being tested.",
+      "The most capable open image and video models need several hundred GB of GPU memory at full precision, far more than the single shared GPU Odyssey Pro runs on, and that GPU is only available for a limited time each day. Most of the engineering went into running these models within that budget without giving up the quality that's the point of the whole system. It draws images at 16 megapixels and five-second videos with sound at 1344×768. A 16-megapixel image takes a little over a minute from request to finished picture, checking included, and a video about two minutes. In its first benchmark, it got 23 of 24 requests fully right, against 17 for the image model it builds on, with the biggest gain on counting, for about twice the GPU time per picture.",
     stack: [
-      { name: "Qwen4-35B-A3B", role: "Plans the request, writes the prompt and checks the result", icon: "Qwen" },
-      { name: "MiniMax-H3-Image", role: "Makes images" },
-      { name: "MiniMax-H3", role: "Makes video with sound" },
-      { name: "Open-H3-Regenerate-2K-IC", role: "Redraws videos at 2K in quality mode" },
-      { name: "Unsloth GGUFs", role: "Quantised builds of each model", icon: "Unsloth" },
-      { name: "llama.cpp", role: "Runs the planner" },
-      { name: "stable-diffusion.cpp", role: "Runs the image and video models" },
-      { name: "ZeroGPU", role: "An RTX Pro 6000 Blackwell on demand", icon: "Hugging Face" },
-      { name: "Gradio", role: "The Space and its API" },
+      { name: "Language model", role: "Interprets and plans each request, and evaluates the result" },
+      { name: "Image generation", role: "Draws pictures at 16 megapixels" },
+      { name: "Video generation", role: "Makes five-second videos with sound" },
+      { name: "Video upscaling", role: "Redraws videos at 2560×1440 in Quality mode" },
+      { name: "Automated evaluation", role: "Checks each result against the request" },
+      { name: "Hugging Face", role: "Hosting, on shared cloud GPUs" },
       { name: "Python", role: "Language" },
     ],
     gallery: [
