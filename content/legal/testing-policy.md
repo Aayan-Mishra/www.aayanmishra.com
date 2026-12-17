@@ -1,7 +1,7 @@
 ---
 title: Testing Policy
 updated: 2026-12-17
-summary: The extra rules for testing Odyssey Playground while it's in beta, including what you can do with what you make.
+summary: The extra rules for testing Odyssey Playground while it's in beta: what you can do with what you make, what stays confidential, and keeping it secure.
 ---
 
 Odyssey Playground is in beta, and you're one of the people testing it. This policy is the extra set of rules for that test. It adds to the [Terms of Service](/terms) and the [Privacy Policy](/privacy), which still apply in full. Where this policy is stricter about the Playground, this policy is the one that counts.
@@ -38,6 +38,39 @@ In more detail:
 - Stick to the rules on what not to make in the Terms. The Playground refuses some requests, and admins can see what you ask for and make while it's being tested.
 - Don't try to get around your daily share of GPU time, the limits, the safety checks or the watermark, and don't use the Playground from your own code, scripts or bots.
 - If something breaks, looks wrong or could be better, tell me at [me@aayanmishra.com](mailto:me@aayanmishra.com). That's the most useful thing a tester can do.
+
+# Reverse engineering and copying
+
+Without my written permission first, you must not:
+
+- Attempt to reverse engineer, decompile, disassemble or otherwise extract how Odyssey Pro is built.
+- Attempt to get its source code, model configurations, internal prompts, orchestration logic, API implementations or any other technical information that isn't public.
+- Copy, reproduce or build something substantially similar to Odyssey Pro using non-public information you got through the beta.
+- Get around technical restrictions or access controls to inspect or extract parts of the system.
+
+This doesn't stop you building things of your own independently, experimenting with AI in general, or using information that's publicly available and wasn't obtained through unauthorised access to Odyssey Pro.
+
+# Confidentiality
+
+Anything you see through the beta that hasn't been made public is confidential, and you must treat it that way.
+
+Don't disclose, share or publish confidential information without my written permission first. That includes private features, internal interfaces, technical documentation, capabilities that haven't been released yet, and how the system behaves where that isn't public.
+
+This doesn't cover information that's already public, or that you developed independently without using confidential information. Sharing what you make, as allowed above, is fine.
+
+# Account security
+
+Your beta access is personal and can't be passed on to anyone else. Don't share your account, access codes or sign-in details with anyone.
+
+You're responsible for what's done through your account. If you think someone else has got into it, tell me at [me@aayanmishra.com](mailto:me@aayanmishra.com).
+
+# Security and reporting vulnerabilities
+
+Don't carry out unauthorised penetration testing, exploit vulnerabilities, run security scans, or try to get into other people's accounts, data or resources.
+
+If you find a possible security vulnerability, data that's exposed when it shouldn't be, or you can see someone else's information, report it to me privately at [me@aayanmishra.com](mailto:me@aayanmishra.com) as soon as you reasonably can.
+
+Don't exploit, publish or share a vulnerability before I've looked into it and fixed it.
 
 # Changes to this policy
 
