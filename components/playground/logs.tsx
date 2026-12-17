@@ -46,6 +46,22 @@ const STATUS: Record<LogPerson["status"], string> = { new: "Signed in only", wai
 
 const nameOf = (p: LogPerson | undefined) => p?.name || p?.email?.split("@")[0] || "Someone";
 
+/** When someone could start using the Playground: when they were let in (an admin, when they signed up).
+ *  Null if they aren't let in. */
+function activeSince(p: LogPerson) {
+  if (p.isAdmin) return p.signedUpAt;
+  return p.status === "approved" ? (p.decidedAt ?? p.joinedAt ?? p.signedUpAt) : null;
+}
+
+/** How long ago `iso` was, roughly: "40 min", "5 h", "1 day", "12 days". */
+function howLong(iso: string, now: number) {
+  const minutes = Math.max(0, (now - Date.parse(iso)) / 60_000);
+  if (minutes < 60) return `${Math.max(1, Math.floor(minutes))} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
+  const days = Math.floor(minutes / (24 * 60));
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
 export type Filters = { kind?: EventKind; person?: string; before?: string };
 
 /** The Logs page's address with these filters. */
@@ -165,12 +181,14 @@ function MadeChart({ days }: { days: LogDay[] }) {
 
 function People({ people, filters }: { people: LogPerson[]; filters: Filters }) {
   const cell = "py-2.5 pr-4 align-top";
+  // the page is made on the server for each visit, so this is when it was asked for
+  const now = Date.now();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left text-sm">
+      <table className="w-full min-w-[860px] text-left text-sm">
         <thead className="text-xs text-subtle">
           <tr>
-            {["Person", "Where they stand", "Last signed in", "Last active", "Made", "Didn't work", "Library", "GPU today", ""].map((h, i) => (
+            {["Person", "Where they stand", "Active for", "Last signed in", "Last active", "Made", "Didn't work", "Library", "GPU today", ""].map((h, i) => (
               <th key={i} className="pb-2 pr-4 font-normal">
                 {h}
               </th>
@@ -188,14 +206,17 @@ function People({ people, filters }: { people: LogPerson[]; filters: Filters }) 
                 </p>
               </td>
               <td className={cn(cell, "text-muted-foreground")}>{p.isAdmin ? "Admin" : STATUS[p.status]}</td>
+              <td className={cell}>
+                <ActiveFor since={activeSince(p)} now={now} />
+              </td>
               <td className={cn(cell, "text-muted-foreground")}>{date(p.lastSignInAt)}</td>
               <td className={cn(cell, "text-muted-foreground")}>{date(p.lastActiveAt)}</td>
               <td className={cell}>{p.made}</td>
               <td className={cn(cell, p.failed > 0 && "text-red-700 dark:text-red-300")}>{p.failed}</td>
-              <td className={cn(cell, "text-muted-foreground")}>
+              <td className={cn(cell, "whitespace-nowrap text-muted-foreground")}>
                 {p.items} · {megabytes(p.bytes)}
               </td>
-              <td className={cn(cell, "text-muted-foreground")}>{p.isAdmin ? "no share" : gpuTime(p.gpuSeconds)}</td>
+              <td className={cn(cell, "text-muted-foreground")}>{gpuTime(p.gpuSeconds)}</td>
               <td className={cn(cell, "text-right")}>
                 <Link href={href({ person: p.id })} className="text-xs whitespace-nowrap text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                   Activity
@@ -206,6 +227,17 @@ function People({ people, filters }: { people: LogPerson[]; filters: Filters }) 
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** How long someone has been let in, and since when; a dash if they aren't. */
+function ActiveFor({ since, now }: { since: string | null; now: number }) {
+  if (!since) return <span className="text-subtle">—</span>;
+  return (
+    <>
+      <p className="whitespace-nowrap">{howLong(since, now)}</p>
+      <p className="text-xs whitespace-nowrap text-subtle">since {date(since)}</p>
+    </>
   );
 }
 
@@ -338,7 +370,10 @@ function Contents({ people, days, entries, more, gpu, filters }: { people: LogPe
 
       <section className="mt-8">
         <h2 className="text-sm font-semibold">People</h2>
-        <p className="mt-0.5 mb-3 text-xs text-muted-foreground">Everyone who has signed in, newest first. Made and didn&apos;t work count the last 90 days.</p>
+        <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+          Everyone who has signed in, newest first. Active for is how long since they were let in (admins: since they signed up). Made and
+          didn&apos;t work count the last 90 days.
+        </p>
         {people.length ? <People people={people} filters={filters} /> : <p className="py-8 text-center text-sm text-subtle">Nobody has signed in yet.</p>}
       </section>
 
