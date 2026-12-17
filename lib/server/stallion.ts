@@ -2,6 +2,7 @@
 // Stallion is an Ultralytics Platform dedicated endpoint (STALLION in lib/ai-config.ts); the key
 // comes from STALLION_API_KEY. The photo goes straight to Stallion and is never stored here.
 
+import "server-only";
 import { STALLION } from "../ai-config";
 import type { Detection, StallionResult } from "../chat-protocol";
 

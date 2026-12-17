@@ -327,7 +327,7 @@ function Contents({ people, days, entries, more, gpu, filters }: { people: LogPe
           value={failed7}
           note={`${made7 + failed7 ? Math.round((failed7 / (made7 + failed7)) * 100) : 0}% of what finished · ${sum("refused")} refused`}
         />
-        <Tile label="GPU time today" value={gpuTime(gpuToday)} note={gpu ? `used by people · ${gpu.shared} min left to share` : "used by people"} />
+        <Tile label="GPU time today" value={gpuTime(gpuToday)} note={gpu?.admin ? `used by people · ${gpu.admin.everyone.left} min left to share` : "used by people"} />
       </div>
 
       <section className="mt-8 rounded-3xl border border-border p-5 sm:p-6">

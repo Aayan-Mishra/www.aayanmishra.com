@@ -163,7 +163,7 @@ export function Composer({
         {cost && (
           <span
             className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-amber-500/10 px-3 font-mono text-[11px] text-amber-700 dark:text-amber-300"
-            title="Everyone shares the day's GPU time"
+            title="About how much GPU time this uses"
           >
             <Clock className="size-3" /> {cost}
             <span className="hidden sm:inline">of GPU</span>

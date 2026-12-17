@@ -5,6 +5,7 @@
 // bad key), the same request goes to Cloudflare Workers AI instead. A provider that hit a
 // limit is skipped until the time it gave, so later requests don't wait on it.
 
+import "server-only";
 import { MODELS } from "../ai-config";
 
 export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };

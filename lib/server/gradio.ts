@@ -2,6 +2,8 @@
 // It takes two steps: start the job, then read its result as server-sent events. HF_TOKEN, when set,
 // makes the GPU time count against that account's ZeroGPU allowance instead of an anonymous one.
 
+import "server-only";
+
 export type GradioFailure = "not_connected" | "busy" | "quota" | "timeout" | "failed";
 
 /** Reads server-sent events until the job completes or fails. */

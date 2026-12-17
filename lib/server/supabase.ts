@@ -2,6 +2,7 @@
 // site's content security policy lets pages fetch from this site alone, and keeping the keys off the
 // page means there's nothing for a visitor to call Supabase with. What people may read or change is
 // enforced in the database itself (supabase/migrations), whoever calls it.
+import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";

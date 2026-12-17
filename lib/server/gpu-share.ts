@@ -1,7 +1,8 @@
 // Each Odyssey Playground person's daily share of the GPU time (supabase/migrations/…_playground_gpu_share.sql).
 // Everyone draws on one daily allowance (gpu-budget.ts). So that one person can't use it all, each person
-// may use at most SHARE_SECONDS of it a day. Admins have no share of their own: only the shared time
-// limits them.
+// may use at most SHARE_SECONDS of it a day. Admins have no share of their own: what they make comes out
+// of the reserve first (gpu-budget.ts), then the time everyone shares. It's booked here all the same, so
+// the database can add up how much of the reserve they've used.
 //  - A day is the allowance's own: since Hugging Face last filled it up, or the last 24 hours if that
 //    can't be read.
 //  - Starting something books what it may use (COST in gpu-budget.ts). When it finishes, the booking
@@ -9,7 +10,7 @@
 //    closed before it finished keeps its whole booking.
 //  - Only this server books and settles, with the secret key, so nobody can change their own count.
 
-import { allowanceLeft } from "./gpu-budget";
+import { allowanceLeft, dayBegan } from "./gpu-budget";
 import { serverClient } from "./supabase";
 
 /** How much of the allowance each person may use a day: 10 minutes, or PLAYGROUND_SHARE_MINUTES. */
@@ -18,34 +19,38 @@ export const SHARE_SECONDS = (() => {
   return Math.round((process.env.PLAYGROUND_SHARE_MINUTES && Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60);
 })();
 
-const DAY_MS = 86_400_000;
+/** An admin's booking is never refused for lack of a share: this stands in for one. */
+const NO_SHARE = 1_000_000_000;
 
 /** When the current GPU day began (its allowance resets once a day), or a day ago if that isn't known. */
 export async function dayStart(): Promise<string> {
-  const now = Date.now();
-  const resetsAt = (await allowanceLeft())?.resetsAt;
-  const began = resetsAt && resetsAt > now && resetsAt - DAY_MS <= now ? resetsAt - DAY_MS : now - DAY_MS;
-  return new Date(began).toISOString();
+  return new Date(dayBegan((await allowanceLeft())?.resetsAt)).toISOString();
 }
 
 export type Booked =
-  /** booked (`id` is null for admins, who aren't booked) */
+  /** booked (`id` is null if an admin's couldn't be: it only decides whose time it comes out of) */
   | { ok: true; id: string | null }
   /** "used": not enough of their share left; "error": the count couldn't be checked */
   | { ok: false; why: "used" | "error" };
 
-/** Books `cost` seconds of `person`'s share for something they're about to start. */
+/** Books `cost` seconds for something `person` is about to start: from their own share, or for an admin,
+ *  from the reserve and then the time everyone shares. */
 export async function book(person: string, isAdmin: boolean, cost: number): Promise<Booked> {
-  if (isAdmin) return { ok: true, id: null };
-  if (cost > SHARE_SECONDS) return { ok: false, why: "used" };
+  if (!isAdmin && cost > SHARE_SECONDS) return { ok: false, why: "used" };
+  const unbooked: Booked = isAdmin ? { ok: true, id: null } : { ok: false, why: "error" };
   const db = serverClient();
-  if (!db) return { ok: false, why: "error" };
-  const { data, error } = await db.rpc("book_playground_gpu", { person, cost: Math.ceil(cost), share: SHARE_SECONDS, since: await dayStart() });
+  if (!db) return unbooked;
+  const { data, error } = await db.rpc("book_playground_gpu", {
+    person,
+    cost: Math.ceil(cost),
+    share: isAdmin ? NO_SHARE : SHARE_SECONDS,
+    since: await dayStart(),
+  });
   if (error) {
     console.error("[gpu-share] can't book:", error.message);
-    return { ok: false, why: "error" };
+    return unbooked;
   }
-  return typeof data === "string" ? { ok: true, id: data } : { ok: false, why: "used" };
+  return typeof data === "string" ? { ok: true, id: data } : isAdmin ? unbooked : { ok: false, why: "used" };
 }
 
 /** Ties a booking to the job it started, so the job can settle it when it finishes. */
@@ -65,7 +70,7 @@ export async function unbook(id: string | null) {
 
 /** Once a job has finished or failed, counts it for what it used: `used` seconds if the Space measured
  *  them, otherwise how long it ran times `factor` (2 on the full GPU). Never more than it booked, and
- *  only the first time; jobs nobody booked (admins') are left alone. */
+ *  only the first time; jobs nobody booked are left alone. */
 export async function settle(job: string, used: number | null | undefined, factor = 1) {
   const db = serverClient();
   if (!db) return;

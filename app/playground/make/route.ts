@@ -9,10 +9,10 @@
 // Unlike Bloom's cards (app/api/odyssey), people write their own prompts here, so what lets them in is
 // being signed in and let in. The ticket ties a job to the person who started it. Each person also has a
 // daily share of the GPU time (lib/server/gpu-share.ts): starting something books it, and a finished job
-// gives back what it didn't use. Admins may also use the GPU time kept back from visitors
-// (lib/server/gpu-budget.ts). Every limit here is per account and shared by all the server's instances
-// (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there,
-// never fetched again. What's started, made, failed or refused goes in the admins' log
+// gives back what it didn't use. Admins have no share: what they make comes out of the GPU time kept back
+// from visitors first, then the time everyone shares (lib/server/gpu-budget.ts). Every limit here is per
+// account and shared by all the server's instances (lib/server/rate-limit.ts), and a job that's already in
+// someone's Library is answered from there, never fetched again. What's started, made, failed or refused goes in the admins' log
 // (lib/server/events.ts).
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
-    started(cost);
+    started(cost, { admin: isAdmin });
     logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { aspect: request.aspect ?? "auto", ...(request.kind !== "video" && { megapixels }) } });
     return json({ job: job.job, ticket: sign("playground-poll", [job.job, me], ODYSSEY_PRO.jobTtlMs) });
   }
@@ -162,7 +162,7 @@ export async function POST(req: Request) {
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
-    started(COST.upscale);
+    started(COST.upscale, { admin: isAdmin });
     logEvent(me, "started", { what: "2k", job: job.job, prompt: video.prompt, detail: { item: id } });
     // the 2K version is saved with what was asked for and how long it is (signed, sent back with each
     // check); its size comes from the Space

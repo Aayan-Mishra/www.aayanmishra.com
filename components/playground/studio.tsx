@@ -92,8 +92,8 @@ export function Studio({
   const needs = gpuNow?.needs;
   let why = closed;
   if (!why && gpuNow && needs) {
-    // their own share is what runs out first
-    const mine = gpuNow.share && gpuNow.share.left < gpuNow.shared ? gpuNow.share : null;
+    // their own share is what runs out first (unless the time everyone shares is lower today)
+    const mine = gpuNow.share && gpuNow.minutes >= gpuNow.share.left ? gpuNow.share : null;
     if (gpuNow.minutes < needs.image)
       why = mine
         ? `You've used your ${mine.of} min of GPU time for today. It fills up again ${gpuNow.back}.`

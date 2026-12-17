@@ -79,11 +79,18 @@ function Usage({ label, left, of }: { label: string; left: number; of: number | 
   );
 }
 
-/** Today's GPU time, as a usage panel: your own share (or, for admins, the reserve kept for them) and
- *  the time everyone shares, each used of how much, when it all fills up again, and what each thing uses.
- *  (Laid out like Hirael's Usage Dashboard block, MIT, Mohammad Shehadeh.) */
+/** Today's GPU time, as a usage panel: your own share, or for admins the reserve kept for them (used
+ *  first) and the time everyone shares, each used of how much, when it fills up again, and what each thing
+ *  uses. (Laid out like Hirael's Usage Dashboard block, MIT, Mohammad Shehadeh.) */
 function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
   const out = gpu.minutes < gpu.needs.image;
+  // on a day the time everyone shares runs low, someone can have less left than their own share
+  const busy = !!gpu.share && gpu.minutes < gpu.share.left;
+  const left = gpu.admin
+    ? `${gpu.minutes} min left for you${gpu.admin.reserve.left > 0 ? ", starting with the admin reserve" : ""}.`
+    : busy
+      ? `It's busy today, so you have ${gpu.minutes} min left.`
+      : `${gpu.minutes} min left for you.`;
   return (
     <section aria-label="GPU time today" className="overflow-hidden rounded-xl border border-border" aria-live="polite">
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
@@ -93,11 +100,16 @@ function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
         <span className="font-mono text-[10px] tracking-wide text-subtle uppercase">Resets {resetsIn(gpu.resetsIn, gpu.back)}</span>
       </div>
       <div className="flex flex-col gap-3 p-3">
-        {gpu.share && <Usage label="Your share" left={gpu.share.left} of={gpu.share.of} />}
-        <Usage label={gpu.reserve ? "Everyone else" : "Everyone"} left={gpu.shared} of={gpu.pool} />
-        {gpu.reserve && <Usage label="Admin reserve" left={gpu.reserve.left} of={gpu.reserve.of} />}
+        {gpu.admin ? (
+          <>
+            <Usage label="Admin reserve" left={gpu.admin.reserve.left} of={gpu.admin.reserve.of} />
+            <Usage label="Everyone" left={gpu.admin.everyone.left} of={gpu.admin.everyone.of} />
+          </>
+        ) : (
+          <Usage label="Your share" left={gpu.share?.left ?? gpu.minutes} of={gpu.share?.of ?? null} />
+        )}
         <p className={cn("text-[11px] leading-4", out ? "text-red-700 dark:text-red-300" : "text-subtle")}>
-          {out ? "Not enough left for a picture today." : `${gpu.minutes} min left for you. A picture uses up to ${gpu.needs.image}, a video ${gpu.needs.video}.`}
+          {out ? "Not enough left for a picture today." : `${left} A picture uses up to ${gpu.needs.image}, a video ${gpu.needs.video}.`}
         </p>
       </div>
     </section>

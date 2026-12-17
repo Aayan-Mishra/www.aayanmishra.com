@@ -2,6 +2,7 @@
 // only makes what Bloom wrote a prompt for in the chat, and only reports on jobs it started.
 // Without them, anyone could call that route directly to make any picture on this site's GPU allowance.
 
+import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // Derived from the site's own secrets, so every server instance agrees on it without another setting.
