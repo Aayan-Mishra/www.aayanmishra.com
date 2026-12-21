@@ -8,6 +8,7 @@ import { Gate } from "@/components/playground/gate";
 import { isPage } from "@/components/playground/pages";
 import { Studio } from "@/components/playground/studio";
 import { profile } from "@/lib/portfolio";
+import { benchData } from "@/lib/server/bench";
 import { LIBRARY_LIMIT_BYTES, myLibrary } from "@/lib/server/library";
 import { proReady, qualityReady } from "@/lib/server/odyssey";
 import { getAccess, signInMethods } from "@/lib/server/playground-access";
@@ -30,7 +31,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
   const access = await getAccess();
   if (access.state === "in") {
     const { page, q } = await searchParams;
-    const [library, projects, gpu, ratings, log] = await Promise.all([
+    const [library, projects, gpu, ratings, log, bench] = await Promise.all([
       myLibrary().catch((e) => {
         console.error("[playground] library:", e instanceof Error ? e.message : e);
         return null;
@@ -42,6 +43,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
       gpuLeft({ id: access.userId, isAdmin: access.viewer.isAdmin }),
       myRatings(access.userId),
       lately(access.userId),
+      benchData(),
     ]);
     // which project each thing is in, if any
     const placed = projects && projects !== "failed" ? projects.placed : {};
@@ -56,6 +58,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
         viewer={access.viewer}
         waiting={access.waiting}
         agreed={access.agreed}
+        bench={bench}
         library={items ? { items, limit: LIBRARY_LIMIT_BYTES } : null}
         running={log && unfinished(access.userId, log, items ?? [])}
         ratings={ratings}

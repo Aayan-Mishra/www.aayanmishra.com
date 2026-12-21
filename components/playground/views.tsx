@@ -2,7 +2,7 @@
 
 // The Playground's other pages: Create (what you're making now), Library (everything you've made, kept
 // in Supabase: lib/server/library.ts) with the viewer that opens one thing, and Benchmark (how often
-// Odyssey Pro gets things right, from the first benchmark).
+// Odyssey Pro and other image models get things right, from the benchmark's latest results: ./bench.tsx).
 
 import Link from "next/link";
 import { ArrowUpRight, Check, Clapperboard, Download, ImagePlus, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
@@ -10,7 +10,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Project } from "@/lib/playground-projects";
 import type { LibraryItem } from "@/lib/server/library";
 import { cn } from "@/lib/utils";
-import { BENCH, PROOF, byId, type Item } from "./data";
+import { benchModel, type BenchData } from "@/lib/bench";
+import { BenchCharts, headline } from "./bench";
+import { PROOF, byId, type Item } from "./data";
 import type { Make, Stage } from "./making";
 import { Rate, type Ratings } from "./rate";
 import { ReferenceThumbs, type Reference } from "./references";
@@ -549,19 +551,6 @@ export function Viewer({
   );
 }
 
-function Bar({ value, of, strong }: { value: number; of: number; strong?: boolean }) {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div className={cn("h-full rounded-full", strong ? "bg-foreground" : "bg-subtle")} style={{ width: `${(value / of) * 100}%` }} />
-      </div>
-      <span className="w-8 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
-        {value}/{of}
-      </span>
-    </div>
-  );
-}
-
 function Shot({ item, label, got }: { item: Item; label: string; got: string[] }) {
   return (
     <figure>
@@ -581,43 +570,64 @@ function Shot({ item, label, got }: { item: Item; label: string; got: string[] }
   );
 }
 
-export function Benchmark() {
+export function Benchmark({ data }: { data: BenchData }) {
   const [tab, setTab] = useState(0);
+  const { ours, best } = headline(data);
+  const updated = data.updated
+    ? new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" }).format(new Date(data.updated))
+    : null;
+  const others = data.models.length - 1;
   return (
     <div>
       <section className="rounded-3xl border border-border p-7 sm:p-10">
-        <p className="font-mono text-[11px] tracking-[0.25em] text-subtle">ODYSSEY PRO · FIRST BENCHMARK</p>
+        <p className="font-mono text-[11px] tracking-[0.25em] text-subtle">ODYSSEY PRO · BENCHMARK</p>
         <div className="mt-3 grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <div>
             <h1 className="text-3xl leading-tight font-semibold tracking-tight sm:text-[40px]">It does what you asked.</h1>
             <p className="mt-3 max-w-lg text-[15px] leading-6 text-muted-foreground">
-              24 requests with exact words, counts, colours and positions. Odyssey Pro and the image model it&apos;s built on each made every one from the same seed.
+              Requests with exact words, counts, colours and positions, given word for word to Odyssey Pro
+              {others > 0 ? ` and ${others} other image ${others === 1 ? "model" : "models"}` : ""}. Every picture is checked against every part of what
+              was asked.
             </p>
-            <Link href="/blog/odyssey-pro-benchmark" className={cn(chip, "mt-5 w-fit")}>
-              Read the benchmark <ArrowUpRight className="size-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-muted p-5">
-              <p className="text-4xl font-semibold tracking-tight tabular-nums">
-                {BENCH.pro}
-                <span className="text-xl text-subtle">/{BENCH.total}</span>
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">fully right with Odyssey Pro</p>
-            </div>
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-4xl font-semibold tracking-tight text-muted-foreground tabular-nums">
-                {BENCH.alone}
-                <span className="text-xl text-subtle">/{BENCH.total}</span>
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">with the image model on its own</p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Link href="/blog/odyssey-pro-benchmark" className={cn(chip, "w-fit")}>
+                Read the benchmark <ArrowUpRight className="size-3.5" />
+              </Link>
+              {updated && (
+                <span className="text-xs text-subtle">
+                  Updated {updated} · {data.pictures} pictures checked
+                </span>
+              )}
             </div>
           </div>
+          {ours && ours.n > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-muted p-5">
+                <p className="text-4xl font-semibold tracking-tight tabular-nums">
+                  {ours.k}
+                  <span className="text-xl text-subtle">/{ours.n}</span>
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">fully right with Odyssey Pro</p>
+              </div>
+              {best && (
+                <div className="rounded-2xl border border-border p-5">
+                  <p className="text-4xl font-semibold tracking-tight text-muted-foreground tabular-nums">
+                    {best.k}
+                    <span className="text-xl text-subtle">/{best.n}</span>
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">with the next best, {benchModel(best.model)?.name}</p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <section className="rounded-3xl border border-border p-5 sm:p-6">
+      <BenchCharts data={data} />
+
+      <section className="mt-6 rounded-3xl border border-border p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold tracking-tight">Odyssey Pro&apos;s pictures</h2>
           <div role="tablist" aria-label="Examples" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
             {PROOF.map((p, i) => (
               <button
@@ -632,35 +642,34 @@ export function Benchmark() {
               </button>
             ))}
           </div>
-          <div className="mt-5 grid grid-cols-3 gap-3">
-            {PROOF[tab].shots.map((s) => (
-              <Shot key={s.id} item={byId(s.id)} label={s.label} got={s.got} />
-            ))}
-          </div>
-        </section>
-        <section className="rounded-3xl border border-border p-5 sm:p-6">
-          <h2 className="text-sm font-semibold tracking-tight">By kind of request</h2>
-          <div className="mt-2 flex gap-4 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-foreground" /> Odyssey Pro
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-subtle" /> The image model on its own
-            </span>
-          </div>
-          <ul className="mt-4 space-y-4">
-            {BENCH.kinds.map((k) => (
-              <li key={k.kind}>
-                <p className="mb-1.5 text-sm">{k.kind}</p>
-                <Bar value={k.pro} of={k.of} strong />
-                <div className="mt-1">
-                  <Bar value={k.alone} of={k.of} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+        </div>
+        <div className="mt-5 grid grid-cols-3 gap-3">
+          {PROOF[tab].shots.map((s) => (
+            <Shot key={s.id} item={byId(s.id)} label={s.label} got={s.got} />
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6 px-1 pb-2 text-xs leading-5 text-muted-foreground">
+        <h2 className="font-semibold text-foreground">How it&apos;s checked</h2>
+        <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-4">
+          <li>Every model is given the same requests, word for word, with the same seed.</li>
+          <li>
+            Each picture is checked against every part of its request: the exact words, how many, which colour and where. A request
+            counts as fully right only if every check passes.
+          </li>
+          <li>
+            The checks are automatic.{" "}
+            {data.byEye > 0
+              ? `A person looked at the pictures too, and changed ${data.byEye} ${data.byEye === 1 ? "result" : "results"} where the checks got it wrong (marked with an eye).`
+              : ""}
+          </li>
+          <li>
+            The thin lines on the bars show where the real figure likely sits. With a few dozen requests, a gap of one or two
+            isn&apos;t a real difference.
+          </li>
+        </ul>
+      </section>
     </div>
   );
 }

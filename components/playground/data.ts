@@ -74,21 +74,6 @@ export function rows(items: Item[], target: number): Item[][] {
   return out;
 }
 
-// The first benchmark (content/blog/odyssey-pro-benchmark.md): 24 requests, the same seeds for both.
-export const BENCH = {
-  total: 24,
-  pro: 23,
-  alone: 17,
-  kinds: [
-    { kind: "Words", pro: 5, alone: 4, of: 5 },
-    { kind: "Counting", pro: 5, alone: 1, of: 5 },
-    { kind: "Colours", pro: 4, alone: 3, of: 4 },
-    { kind: "Position", pro: 4, alone: 4, of: 4 },
-    { kind: "Several at once", pro: 3, alone: 3, of: 4 },
-    { kind: "With no X", pro: 2, alone: 2, of: 2 },
-  ],
-};
-
 /** What each example got right, by what was asked for. */
 export const PROOF: { tab: string; shots: { id: string; label: string; got: string[] }[] }[] = [
   {

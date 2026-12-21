@@ -15,6 +15,7 @@ import { deleteItem, rateItem } from "@/app/playground/actions";
 import type { LibraryItem } from "@/lib/server/library";
 import type { Viewer as Person } from "@/lib/server/playground-access";
 import type { Unfinished } from "@/lib/server/running";
+import type { BenchData } from "@/lib/bench";
 import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
 import { shapeOf, type KeptReference, type Project, type ProjectDraft } from "@/lib/playground-projects";
 import type { Rating } from "@/lib/playground-ratings";
@@ -79,6 +80,7 @@ export function Studio({
   closed,
   start,
   agreed,
+  bench,
 }: {
   viewer: Person;
   waiting: number;
@@ -101,6 +103,8 @@ export function Studio({
   start?: { page?: Page; q?: string };
   /** whether they've accepted the policies as they are now */
   agreed: boolean;
+  /** the benchmark's latest results, for the Benchmark page */
+  bench: BenchData;
 }) {
   const [page, setPage] = useState<Page>(
     start?.q || (start?.page === "projects" && loaded === undefined) ? "explore" : (start?.page ?? (running?.length ? "create" : "explore")),
@@ -420,7 +424,7 @@ export function Studio({
           />
         )}
         {page === "library" && <Library items={items} projects={projects ?? undefined} used={used} limit={library?.limit ?? 0} onOpen={setOpen} />}
-        {page === "benchmark" && <Benchmark />}
+        {page === "benchmark" && <Benchmark data={bench} />}
       </Shell>
       {open && <Viewer item={open} projects={projects ?? undefined} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} rating={rating} />}
       {creating && (
