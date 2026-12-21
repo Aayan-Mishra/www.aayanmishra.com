@@ -50,22 +50,22 @@ function resetsIn(ms: number | null, back: string) {
 }
 
 /** One kind of GPU time: how much of it is used, of how much, as a bar that turns amber when it's nearly
- *  gone and red when it is. Without a total (Hugging Face didn't say), just what's left. */
-function Usage({ label, left, of }: { label: string; left: number; of: number | null }) {
-  const used = of === null ? null : Math.max(0, of - left);
+ *  gone and red when it is, and who used it if that needs saying. Without a total (Hugging Face didn't say),
+ *  just what's left. */
+function Usage({ label, used, left, of, by }: { label: string; used: number | null; left: number; of: number | null; by?: string }) {
   const pct = used === null || !of ? 0 : Math.min(100, (used / of) * 100);
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[13px]">{label}</span>
-        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{used === null ? `${left} min left` : `${used} / ${of} min`}</span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{used === null || of === null ? `${left} min left` : `${used} / ${of} min`}</span>
       </div>
-      {used !== null && (
+      {used !== null && of !== null && (
         <div
           role="progressbar"
           aria-label={label}
           aria-valuemin={0}
-          aria-valuemax={of!}
+          aria-valuemax={of}
           aria-valuenow={used}
           aria-valuetext={`${used} of ${of} minutes used, ${left} left`}
           className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
@@ -76,19 +76,27 @@ function Usage({ label, left, of }: { label: string; left: number; of: number | 
           />
         </div>
       )}
+      {by && <p className="text-[11px] leading-4 text-subtle">{by}</p>}
     </div>
   );
 }
 
-/** Today's GPU time, as a usage panel: your own share, or for admins the reserve kept for them (used
- *  first) and the time everyone shares, each used of how much, when it fills up again, and what each thing
- *  uses. (Laid out like Hirael's Usage Dashboard block, MIT, Mohammad Shehadeh.) */
+/** Who used some of admin time or everyone's time, if it wasn't just the people it's for: "2.4 by people · 1.5 by
+ *  admins". Under half a minute outside the Playground is only the two counts rounding differently. */
+function usedBy({ people = 0, admins = 0, outside = 0 }: { people?: number; admins?: number; outside?: number }) {
+  const extra = [admins > 0 && `${admins} by admins`, outside >= 0.5 && `${outside} outside the Playground`].filter(Boolean);
+  return extra.length ? [people > 0 && `${people} by people`, ...extra].filter(Boolean).join(" · ") : undefined;
+}
+
+/** Today's GPU time, as a usage panel: your own share, or for admins, admin time (which they use first) and
+ *  everyone's time, each used of how much, when it fills up again, and what each thing uses. (Laid out like
+ *  Hirael's Usage Dashboard block, MIT, Mohammad Shehadeh.) */
 function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
   const out = gpu.minutes < gpu.needs.image;
   // on a day the time everyone shares runs low, someone can have less left than their own share
   const busy = !!gpu.share && gpu.minutes < gpu.share.left;
   const left = gpu.admin
-    ? `${gpu.minutes} min left for you${gpu.admin.reserve.left > 0 ? ", starting with the admin reserve" : ""}.`
+    ? `You have ${gpu.minutes} min left: ${gpu.admin.reserve.left > 0 ? "admin time first, then everyone's" : "admin time is used up, so it's everyone's now"}.`
     : busy
       ? `It's busy today, so you have ${gpu.minutes} min left.`
       : `${gpu.minutes} min left for you.`;
@@ -103,14 +111,14 @@ function GpuTime({ gpu }: { gpu: NonNullable<GpuLeft> }) {
       <div className="flex flex-col gap-3 p-3">
         {gpu.admin ? (
           <>
-            <Usage label="Admin reserve" left={gpu.admin.reserve.left} of={gpu.admin.reserve.of} />
-            <Usage label="Everyone" left={gpu.admin.everyone.left} of={gpu.admin.everyone.of} />
+            <Usage label="Admin time" {...gpu.admin.reserve} by={usedBy({ outside: gpu.admin.reserve.outside })} />
+            <Usage label="Everyone's time" {...gpu.admin.everyone} by={usedBy(gpu.admin.everyone)} />
           </>
         ) : (
-          <Usage label="Your share" left={gpu.share?.left ?? gpu.minutes} of={gpu.share?.of ?? null} />
+          <Usage label="Your share" used={gpu.share?.used ?? null} left={gpu.minutes} of={gpu.share?.of ?? null} />
         )}
         <p className={cn("text-[11px] leading-4", out ? "text-red-700 dark:text-red-300" : "text-subtle")}>
-          {out ? "Not enough left for a picture today." : `${left} A picture uses up to ${gpu.needs.image}, a video ${gpu.needs.video}.`}
+          {out ? "Not enough left for a picture today." : `${left} A picture uses up to ${gpu.needs.image} min, a video ${gpu.needs.video}.`}
         </p>
       </div>
     </section>

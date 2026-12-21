@@ -1,16 +1,17 @@
 // Each Odyssey Playground person's daily share of the GPU time (supabase/migrations/…_playground_gpu_share.sql).
 // Everyone draws on one daily allowance (gpu-budget.ts). So that one person can't use it all, each person
 // may use at most SHARE_SECONDS of it a day. Admins have no share of their own: what they make comes out
-// of the reserve first (gpu-budget.ts), then the time everyone shares. It's booked here all the same, so
-// the database can add up how much of the reserve they've used.
-//  - A day is the allowance's own: since Hugging Face last filled it up, or the last 24 hours if that
-//    can't be read.
+// of admin time first (gpu-budget.ts), then everyone's. It's booked here all the same, so the database can
+// add up how much of admin time they've used.
+//  - A day is the allowance's own: it starts with the first thing made after Hugging Face fills it up
+//    (dayBegan in gpu-split.ts), or it's the last 24 hours if that can't be read.
 //  - Starting something books what it may use (COST in gpu-budget.ts). When it finishes, the booking
 //    shrinks to what it used, so a quick picture costs less than it booked. Something whose page was
 //    closed before it finished keeps its whole booking.
 //  - Only this server books and settles, with the secret key, so nobody can change their own count.
 
-import { allowanceLeft, dayBegan } from "./gpu-budget";
+import { allowanceLeft, recount } from "./gpu-budget";
+import { dayBegan } from "./gpu-split";
 import { serverClient } from "./supabase";
 
 /** How much of the allowance each person may use a day: 10 minutes, or PLAYGROUND_SHARE_MINUTES. */
@@ -22,9 +23,9 @@ export const SHARE_SECONDS = (() => {
 /** An admin's booking is never refused for lack of a share: this stands in for one. */
 const NO_SHARE = 1_000_000_000;
 
-/** When the current GPU day began (its allowance resets once a day), or a day ago if that isn't known. */
+/** The earliest booking that counts towards the current GPU day, or a day ago if that isn't known. */
 export async function dayStart(): Promise<string> {
-  return new Date(dayBegan((await allowanceLeft())?.resetsAt)).toISOString();
+  return new Date((await allowanceLeft())?.since ?? dayBegan(null)).toISOString();
 }
 
 export type Booked =
@@ -34,7 +35,7 @@ export type Booked =
   | { ok: false; why: "used" | "error" };
 
 /** Books `cost` seconds for something `person` is about to start: from their own share, or for an admin,
- *  from the reserve and then the time everyone shares. */
+ *  from admin time and then everyone's. */
 export async function book(person: string, isAdmin: boolean, cost: number): Promise<Booked> {
   if (!isAdmin && cost > SHARE_SECONDS) return { ok: false, why: "used" };
   const unbooked: Booked = isAdmin ? { ok: true, id: null } : { ok: false, why: "error" };
@@ -50,6 +51,7 @@ export async function book(person: string, isAdmin: boolean, cost: number): Prom
     console.error("[gpu-share] can't book:", error.message);
     return unbooked;
   }
+  recount();
   return typeof data === "string" ? { ok: true, id: data } : isAdmin ? unbooked : { ok: false, why: "used" };
 }
 
@@ -66,6 +68,7 @@ export async function unbook(id: string | null) {
   if (!id) return;
   const { error } = (await serverClient()?.from("playground_gpu_use").delete().eq("id", id).is("job", null)) ?? {};
   if (error) console.error("[gpu-share] can't give a booking back:", error.message);
+  recount();
 }
 
 /** Once a job has finished or failed, counts it for what it used: `used` seconds if the Space measured
@@ -80,6 +83,7 @@ export async function settle(job: string, used: number | null | undefined, facto
     factor,
   });
   if (error) console.error("[gpu-share] can't settle a job:", error.message);
+  recount();
 }
 
 /** Seconds of `person`'s share left today; null for admins, or if it can't be read. */

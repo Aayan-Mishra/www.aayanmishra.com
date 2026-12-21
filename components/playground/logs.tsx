@@ -330,14 +330,14 @@ export function Logs({
         ) : data === "error" ? (
           <p className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">The log couldn&apos;t be read just now. Reload to try again.</p>
         ) : (
-          <Contents {...data} gpu={gpu} filters={filters} />
+          <Contents {...data} filters={filters} />
         )}
       </div>
     </Shell>
   );
 }
 
-function Contents({ people, days, entries, more, gpu, filters }: { people: LogPerson[]; days: LogDay[]; entries: LogEntry[]; more: boolean; gpu: GpuLeft; filters: Filters }) {
+function Contents({ people, days, entries, more, filters }: { people: LogPerson[]; days: LogDay[]; entries: LogEntry[]; more: boolean; filters: Filters }) {
   const byId = new Map(people.map((p) => [p.id, p]));
   const week = days.slice(-7);
   const sum = (k: keyof Omit<LogDay, "day">) => week.reduce((n, d) => n + d[k], 0);
@@ -348,6 +348,7 @@ function Contents({ people, days, entries, more, gpu, filters }: { people: LogPe
   const letIn = people.filter((p) => p.status === "approved" && !p.isAdmin).length;
   const waitingNow = people.filter((p) => p.status === "waiting").length;
   const gpuToday = people.reduce((n, p) => n + p.gpuSeconds, 0);
+  const gpuAdmins = people.reduce((n, p) => n + (p.isAdmin ? p.gpuSeconds : 0), 0);
   const who = filters.person ? byId.get(filters.person) : undefined;
 
   return (
@@ -361,7 +362,7 @@ function Contents({ people, days, entries, more, gpu, filters }: { people: LogPe
           value={failed7}
           note={`${made7 + failed7 ? Math.round((failed7 / (made7 + failed7)) * 100) : 0}% of what finished · ${sum("refused")} refused`}
         />
-        <Tile label="GPU time today" value={gpuTime(gpuToday)} note={gpu?.admin ? `used by people · ${gpu.admin.everyone.left} min left to share` : "used by people"} />
+        <Tile label="GPU time today" value={gpuTime(gpuToday)} note={`${gpuTime(gpuToday - gpuAdmins)} by people · ${gpuTime(gpuAdmins)} by admins`} />
       </div>
 
       <section className="mt-8 rounded-3xl border border-border p-5 sm:p-6">

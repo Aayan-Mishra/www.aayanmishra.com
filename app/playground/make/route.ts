@@ -14,7 +14,7 @@
 // signed in, let in, and having accepted the policies (lib/playground-policies.ts). The ticket ties a job to
 // the person who started it. Each person also has a daily share of the GPU time (lib/server/gpu-share.ts):
 // starting something books it, and a finished job gives back what it didn't use. Admins have no share: what
-// they make comes out of the GPU time kept back from visitors first, then the time everyone shares
+// they make comes out of admin time first, then the time everyone shares
 // (lib/server/gpu-budget.ts). Every limit here is per account and shared by all the server's instances
 // (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there, never
 // fetched again. What's started, made, failed or refused goes in the admins' log (lib/server/events.ts).
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
-    started(cost, { admin: isAdmin });
+    if (!booked.id) started(cost); // an admin's that couldn't be booked
     logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { ...(!picture && { aspect: request.aspect ?? "auto" }), ...(request.kind !== "video" && { megapixels }), ...(project && { project: project.name }), ...(pictureId && { from: pictureId }) } });
     // the project it goes in once it's made, signed and sent back with each check
     return json({
@@ -212,7 +212,7 @@ export async function POST(req: Request) {
       return oops(job.error, job.retry);
     }
     await attach(booked.id, job.job);
-    started(COST.upscale, { admin: isAdmin });
+    if (!booked.id) started(COST.upscale);
     logEvent(me, "started", { what: "2k", job: job.job, prompt: video.prompt, detail: { item: id } });
     // the 2K version is saved with what was asked for, how long it is and the project the video is in
     // (signed, sent back with each check); its size comes from the Space

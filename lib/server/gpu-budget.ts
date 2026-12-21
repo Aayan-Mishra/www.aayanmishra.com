@@ -1,23 +1,24 @@
-// Keeps part of the account's daily ZeroGPU allowance back from visitors, so Aayan (and anyone testing or
-// updating the Spaces with his account) always has some left. OdysseyXL and Odyssey Pro both spend this one
-// allowance, because the site calls both Spaces with HF_TOKEN. The reserve is also the Odyssey Playground
-// admins': what they make comes out of it first, and only once they've used it all do they draw on the time
-// everyone else shares. lib/server/gpu-share.ts books what admins make, and the database adds it up
-// (supabase/migrations/…_playground_reserve.sql); until that's set up, the whole reserve is kept back.
+// The account's daily ZeroGPU allowance, which OdysseyXL and Odyssey Pro both spend (the site calls both Spaces
+// with HF_TOKEN), in two parts:
+//  - Admin time (the reserve): only for the Odyssey Playground's admins, who use it first.
+//  - Everyone's time: the rest, for people in the Playground, Bloom's pictures, and admins once admin time is
+//    used up.
+// lib/server/gpu-share.ts books what each person makes, the database adds up the admins' part
+// (supabase/migrations/…_playground_reserve.sql), and lib/server/gpu-split.ts works out what's left of each.
 //
 // Hugging Face reports what's left at /api/spaces/zero-gpu/quota, which needs HF_TOKEN to have "Read access
 // to your billing usage" (user.billing.read). Without it nothing is held back: the site works as before and
 // the allowance itself is the only limit.
 
 import "server-only";
+import { dayBegan, splitDay, stillMaking, type Booking, type Reading, type Split } from "./gpu-split";
 import { serverClient } from "./supabase";
 
 const QUOTA_URL = "https://huggingface.co/api/spaces/zero-gpu/quota";
 /** how long one reading of the allowance is trusted */
 const FRESH_MS = 30_000;
-const DAY_MS = 86_400_000;
 
-/** Seconds of the daily allowance visitors can't use: 10 minutes, or ODYSSEY_RESERVE_MINUTES. */
+/** Seconds of the daily allowance that are admin time: 10 minutes, or ODYSSEY_RESERVE_MINUTES. */
 export const RESERVE_SECONDS = (() => {
   const minutes = Number(process.env.ODYSSEY_RESERVE_MINUTES);
   return (process.env.ODYSSEY_RESERVE_MINUTES && Number.isFinite(minutes) && minutes >= 0 ? minutes : 10) * 60;
@@ -34,26 +35,26 @@ export const COST = {
   upscale: 1800,
 } as const;
 
-/** GPU-seconds left today, the whole day's allowance (null if Hugging Face doesn't say), when it fills up
- *  again, and how much of what's left is the reserve the admins haven't used yet (never more than what's
- *  left) */
-type Allowance = { left: number; total: number | null; resetsAt: number | null; reserve: number };
+/** Today's GPU time: how it splits, the whole day's length in seconds (null if Hugging Face doesn't say), when
+ *  it fills up again, and the earliest booking that counts towards today. */
+export type Allowance = Split & { total: number | null; resetsAt: number | null; since: number };
 
 let reading: { at: number; allowance: Promise<Allowance | null> } | null = null;
-/** what this server has started since the last reading, which Hugging Face may not show yet */
+/** seconds this server has started outside the Playground's bookings since the last reading, which Hugging Face
+ *  may not show yet */
 let startedSince = 0;
-/** of that, what admins started, which comes out of the reserve first */
-let adminSince = 0;
 let warned = false;
-let warnedReserve = false;
-
-/** When the GPU day that ends at `resetsAt` began (the allowance fills up once a day), or a day ago if that
- *  isn't known. */
-export function dayBegan(resetsAt: number | null | undefined, now = Date.now()) {
-  return resetsAt && resetsAt > now && resetsAt - DAY_MS <= now ? resetsAt - DAY_MS : now - DAY_MS;
-}
+let warnedBookings = false;
 
 async function readAllowance(): Promise<Allowance | null> {
+  const said = await readQuota();
+  if (!said) return null;
+  const since = dayBegan(said);
+  const booked = await readBookings(since);
+  return { ...splitDay(said, RESERVE_SECONDS, booked), total: said.total, resetsAt: said.resetsAt, since };
+}
+
+async function readQuota(): Promise<Reading | null> {
   const token = process.env.HF_TOKEN;
   if (!token) return null;
   try {
@@ -72,61 +73,76 @@ async function readAllowance(): Promise<Allowance | null> {
     const data = (await res.json()) as { current?: unknown; base?: unknown; resetsAt?: unknown };
     if (typeof data.current !== "number" || !Number.isFinite(data.current)) return null;
     const parsed = typeof data.resetsAt === "string" ? Date.parse(data.resetsAt) : NaN;
-    const resetsAt = Number.isFinite(parsed) ? parsed : null;
-    const total = typeof data.base === "number" && Number.isFinite(data.base) && data.base > 0 ? data.base : null;
-    return { left: data.current, total, resetsAt, reserve: Math.max(0, RESERVE_SECONDS - (await reserveUsed(resetsAt))) };
+    return {
+      left: data.current,
+      total: typeof data.base === "number" && Number.isFinite(data.base) && data.base > 0 ? data.base : null,
+      resetsAt: Number.isFinite(parsed) ? parsed : null,
+    };
   } catch {
     return null;
   }
 }
 
-/** Seconds of GPU time the Playground's admins have used today. 0 if it can't be read, so the whole reserve
- *  is kept back from everyone else, as it was before admins used it first. */
-async function reserveUsed(resetsAt: number | null): Promise<number> {
+/** What's been booked in the Playground since `since`. Nothing if it can't be read, so all of admin time is
+ *  kept back from everyone else. */
+async function readBookings(since: number): Promise<{ all: number; admins: number; making: number }> {
   const db = serverClient();
-  if (!db || !RESERVE_SECONDS) return 0;
+  if (!db) return { all: 0, admins: 0, making: 0 };
+  const from = new Date(since).toISOString();
   try {
-    const { data, error } = await db
-      .rpc("playground_reserve_used", { since: new Date(dayBegan(resetsAt)).toISOString() })
-      .abortSignal(AbortSignal.timeout(4000));
+    const [rows, admins] = await Promise.all([
+      db.from("playground_gpu_use").select("booked,seconds,settled,started_at").gte("started_at", from).limit(1000).abortSignal(AbortSignal.timeout(4000)),
+      db.rpc("playground_reserve_used", { since: from }).abortSignal(AbortSignal.timeout(4000)),
+    ]);
+    const error = rows.error ?? admins.error;
     if (error) throw new Error(error.message);
-    return typeof data === "number" && Number.isFinite(data) ? Math.max(0, data) : 0;
+    const bookings = rows.data as Booking[];
+    return {
+      all: bookings.reduce((n, b) => n + b.seconds, 0),
+      admins: typeof admins.data === "number" && Number.isFinite(admins.data) ? Math.max(0, admins.data) : 0,
+      making: stillMaking(bookings, COST.upscale),
+    };
   } catch (e) {
-    if (!warnedReserve) {
-      warnedReserve = true;
-      console.warn("[gpu-budget] can't read how much of the reserve admins have used, so all of it is kept back:", e instanceof Error ? e.message : e);
+    if (!warnedBookings) {
+      warnedBookings = true;
+      console.warn("[gpu-budget] can't read who used today's GPU time, so all of admin time is kept back:", e instanceof Error ? e.message : e);
     }
-    return 0;
+    return { all: 0, admins: 0, making: 0 };
   }
 }
 
-/** What's left of today's allowance in GPU-seconds, less what this server has started since it last
- *  asked, and how much of that is the admins' reserve; null if it can't be read. */
-export async function allowanceLeft(): Promise<Allowance | null> {
-  if (!reading || Date.now() - reading.at > FRESH_MS) {
+/** Today's GPU time, from a reading at most `maxAgeMs` old, less what this server has started since; null if it
+ *  can't be read. */
+export async function allowanceLeft(maxAgeMs = FRESH_MS): Promise<Allowance | null> {
+  if (!reading || Date.now() - reading.at > maxAgeMs) {
     reading = { at: Date.now(), allowance: readAllowance() };
     startedSince = 0;
-    adminSince = 0;
   }
   const allowance = await reading.allowance;
-  if (!allowance) return null;
-  const left = allowance.left - startedSince;
-  return { ...allowance, left, reserve: Math.max(0, Math.min(left, allowance.reserve - adminSince)) };
+  if (!allowance || !startedSince) return allowance;
+  // it comes out of everyone's time, and out of admin time only if that runs out
+  const left = Math.max(0, allowance.left - startedSince);
+  const admin = Math.min(left, allowance.admin);
+  return { ...allowance, left, admin, everyone: left - admin };
 }
 
-/** True if someone may start a job that uses about `cost` GPU-seconds: a visitor without eating into what's
- *  left of the reserve, an admin without running out. When the allowance can't be read, it says yes and the
- *  allowance itself is the limit. */
+/** Something was just booked, given back or counted for what it used: read it all again next time. */
+export function recount() {
+  reading = null;
+}
+
+/** True if someone may start a job that uses about `cost` GPU-seconds: an admin from all that's left, anyone
+ *  else from everyone's time only. When the allowance can't be read, it says yes and the allowance itself is
+ *  the limit. */
 export async function visitorsMay(cost: number, who?: { admin: boolean }): Promise<boolean> {
   const allowance = await allowanceLeft();
-  return !allowance || allowance.left - cost >= (who?.admin ? 0 : allowance.reserve);
+  return !allowance || cost <= (who?.admin ? allowance.left : allowance.everyone);
 }
 
-/** Counts a job this server just started, until the next reading includes it. An admin's comes out of the
- *  reserve first. */
-export function started(cost: number, who?: { admin: boolean }) {
+/** Counts a job this server just started that nobody booked (one of Bloom's pictures), until the next reading
+ *  includes it. */
+export function started(cost: number) {
   startedSince += cost;
-  if (who?.admin) adminSince += cost;
 }
 
 /** When the allowance comes back, in words for a visitor: "in about 5 hours". */
