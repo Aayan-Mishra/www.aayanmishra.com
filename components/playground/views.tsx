@@ -5,13 +5,14 @@
 // Odyssey Pro gets things right, from the first benchmark).
 
 import Link from "next/link";
-import { ArrowUpRight, Check, Clapperboard, Download, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Clapperboard, Download, ImagePlus, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Project } from "@/lib/playground-projects";
 import type { LibraryItem } from "@/lib/server/library";
 import { cn } from "@/lib/utils";
 import { BENCH, PROOF, byId, type Item } from "./data";
 import type { Make, Stage } from "./making";
+import { ReferenceThumbs, type Reference } from "./references";
 import { chip } from "./ui";
 
 export function Heading({ title, note, right }: { title: string; note?: React.ReactNode; right?: React.ReactNode }) {
@@ -77,7 +78,7 @@ function Tags({ tags }: { tags: string[] }) {
 
 export const megabytes = (bytes: number) => `${bytes < 10 * 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) : Math.round(bytes / 1024 / 1024)} MB`;
 
-function ago(when: string | number) {
+export function ago(when: string | number) {
   const s = (Date.now() - new Date(when).getTime()) / 1000;
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
@@ -210,7 +211,7 @@ function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
   );
 }
 
-function Entry({ request, when, tags, children, actions }: { request: string; when: string; tags: string[]; children: React.ReactNode; actions?: React.ReactNode }) {
+function Entry({ request, when, tags, references, children, actions }: { request: string; when: string; tags: string[]; references?: Reference[]; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <article>
       <div className="flex items-start justify-between gap-4">
@@ -218,6 +219,7 @@ function Entry({ request, when, tags, children, actions }: { request: string; wh
         <time className="shrink-0 pt-1 font-mono text-[11px] text-subtle">{when}</time>
       </div>
       <Tags tags={tags} />
+      {references && references.length > 0 && <ReferenceThumbs references={references} />}
       <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-muted">{children}</div>
       {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
     </article>
@@ -232,6 +234,7 @@ export function Create({
   onDelete,
   onTwoK,
   onVideo,
+  onRefer,
 }: {
   makes: Make[];
   projects?: Project[];
@@ -242,6 +245,8 @@ export function Create({
   onTwoK?: (item: LibraryItem) => void;
   /** starts a video from a picture */
   onVideo?: (item: LibraryItem) => void;
+  /** uses a picture as a reference */
+  onRefer?: (item: LibraryItem) => void;
 }) {
   const busy = makes.some((m) => m.phase === "making");
   return (
@@ -264,7 +269,7 @@ export function Create({
             const inProject = project ? [project] : [];
             if (m.phase === "making")
               return (
-                <Entry key={m.key} request={m.prompt} when={when} tags={[...inProject, m.from || m.picture ? kindTag : (m.madeKind ?? kindTag), ...(m.aspect === "auto" || m.from ? [] : [m.aspect])]}>
+                <Entry key={m.key} request={m.prompt} when={when} references={m.references} tags={[...inProject, m.from || m.picture ? kindTag : (m.madeKind ?? kindTag), ...(m.aspect === "auto" || m.from ? [] : [m.aspect])]}>
                   <Making make={m} />
                 </Entry>
               );
@@ -274,6 +279,7 @@ export function Create({
                   key={m.key}
                   request={m.prompt}
                   when={when}
+                  references={m.references}
                   tags={[...inProject, kindTag]}
                   actions={
                     m.retry ? (
@@ -292,6 +298,7 @@ export function Create({
                 key={m.key}
                 request={m.prompt}
                 when={when}
+                references={m.references}
                 tags={itemTags(item, projects)}
                 actions={
                   <>
@@ -306,6 +313,11 @@ export function Create({
                     {onVideo && item.kind === "image" && (
                       <Action icon={<Clapperboard className="size-3.5" />} onClick={() => onVideo(item)}>
                         Make a video from this
+                      </Action>
+                    )}
+                    {onRefer && item.kind === "image" && (
+                      <Action icon={<ImagePlus className="size-3.5" />} onClick={() => onRefer(item)}>
+                        Use as a reference
                       </Action>
                     )}
                     <Action label="Open" icon={<Maximize2 className="size-3.5" />} onClick={() => onOpen(item)} />
@@ -448,6 +460,7 @@ export function Viewer({
   onDelete,
   onTwoK,
   onVideo,
+  onRefer,
 }: {
   item: LibraryItem;
   projects?: Project[];
@@ -455,6 +468,7 @@ export function Viewer({
   onDelete: (item: LibraryItem) => void;
   onTwoK?: (item: LibraryItem) => void;
   onVideo?: (item: LibraryItem) => void;
+  onRefer?: (item: LibraryItem) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -495,6 +509,11 @@ export function Viewer({
             {onVideo && item.kind === "image" && (
               <Action icon={<Clapperboard className="size-3.5" />} onClick={() => onVideo(item)}>
                 Make a video from this
+              </Action>
+            )}
+            {onRefer && item.kind === "image" && (
+              <Action icon={<ImagePlus className="size-3.5" />} onClick={() => onRefer(item)}>
+                Use as a reference
               </Action>
             )}
             <Action icon={<Trash2 className="size-3.5" />} onClick={() => onDelete(item)}>

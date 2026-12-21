@@ -29,6 +29,14 @@ A request runs as a background job, because a video takes minutes: longer than m
        everything made with it; picture: null, or one Odyssey Pro made earlier, uploaded with
        POST /gradio_api/upload and passed as {"path": <uploaded path>, "meta": {"_type": "gradio.FileData"}}.
        With a picture it's always a video, in the picture's shape, and goes from planning to filming.
+  POST /gradio_api/call/start_references
+       {"data": [request, want, aspect, seed, job, megapixels, project, references, made]}
+       The same, for a request with 1 to 4 reference pictures: someone or something to show again, a place, a
+       look to borrow, or a picture to change. references: a list of uploads, each as `picture` is above, in
+       the order the request means them ("picture 1", "picture 2"). made: "" or a JSON list with true for each
+       one Odyssey Pro made (its watermark is cut off). In the project, a character with "picture": 2 is shown in
+       the second one, and doesn't need a description. An image is at most 8 MP. Refused with "unsafe_image"
+       if one shows someone under 18, a public figure or anything sexual. Each upload is deleted once it's read.
   POST /gradio_api/call/result  {"data": [job]}
        -> [{"status": "waiting"}]                   queued, or no such job
           [{"status": "planning"}]                  Qwen4 is planning it
@@ -56,6 +64,8 @@ A request runs as a background job, because a video takes minutes: longer than m
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import secrets
 import tempfile
@@ -66,7 +76,7 @@ from pathlib import Path
 
 import gradio as gr
 import spaces
-from PIL import Image
+from PIL import Image, ImageOps
 
 import bench_api
 import odyssey_pro
@@ -108,18 +118,19 @@ WARM.warm("startup", RT.picture_files() + RT.video_files())
 # --- GPU steps -----------------------------------------------------------------------------------
 
 @spaces.GPU(**PLAN_GPU)
-def plan_gpu(request: str, want: str, aspect: str, project=None, picture=None) -> str:
-    return qwen.plan(RT, request, want, aspect, budget=PLAN_GPU["duration"], project=project, picture=picture)
+def plan_gpu(request: str, want: str, aspect: str, project=None, picture=None, references=None) -> str:
+    return qwen.plan(RT, request, want, aspect, budget=PLAN_GPU["duration"], project=project, picture=picture,
+                     references=references)
 
 
 @spaces.GPU(**CHECK_GPU)
-def check_gpu(image, items, prompt: str) -> str:
-    return qwen.check(RT, image, list(items), prompt, budget=CHECK_GPU["duration"])
+def check_gpu(image, items, prompt: str, references=None) -> str:
+    return qwen.check(RT, image, list(items), prompt, budget=CHECK_GPU["duration"], references=references)
 
 
 @spaces.GPU(**IMAGE_GPU)
-def image_gpu(prompt: str, width, height, seed):
-    return h3.draw(RT, prompt, int(width), int(height), int(seed), budget=IMAGE_GPU["duration"])
+def image_gpu(prompt: str, width, height, seed, references=None):
+    return h3.draw(RT, prompt, int(width), int(height), int(seed), budget=IMAGE_GPU["duration"], references=references)
 
 
 @spaces.GPU(**VIDEO_GPU)
@@ -131,9 +142,9 @@ def video_gpu(prompt: str, width, height, seed, out: str, start: str = "") -> No
 image_lock, video_lock = threading.Lock(), threading.Lock()
 
 
-def draw_one(prompt, width, height, seed):
+def draw_one(prompt, width, height, seed, references=None):
     with image_lock:
-        return image_gpu(prompt, width, height, seed)
+        return image_gpu(prompt, width, height, seed, references)
 
 
 def film_one(prompt, width, height, seed, out, start):
@@ -230,23 +241,74 @@ def failure(e: Exception) -> dict:
     return {"error": "failed", "message": "It couldn't be made just now."}
 
 
+MIN_PICTURE_SIDE, MAX_PICTURE_PIXELS = 64, 24_000_000
+
+
 def open_picture(path) -> Image.Image | None:
-    """The uploaded picture a video starts from, or None if there isn't one. The upload is deleted once
-    it's been read: someone's Library has it already."""
+    """An uploaded picture (the one a video starts from, or a reference), or None if there isn't one. The
+    upload is deleted once it's been read."""
     if not path:
         return None
     try:
         with Image.open(path) as image:
-            image.load()
-            return image.convert("RGB")
+            if min(image.size) < MIN_PICTURE_SIDE or image.width * image.height > MAX_PICTURE_PIXELS:
+                raise ValueError(f"{image.width}x{image.height}")
+            return ImageOps.exif_transpose(image).convert("RGB")
     except Exception as e:  # noqa: BLE001
-        print(f"[job] couldn't open the starting picture: {e!r}", flush=True)
+        print(f"[job] couldn't open a picture: {e!r}", flush=True)
         raise Refused("bad_request", "That picture couldn't be opened.") from None
     finally:
         Path(path).unlink(missing_ok=True)
 
 
-def start_api(request, want, aspect, seed, job, megapixels=16, project=None, picture=None) -> dict:
+def open_references(paths, made) -> list[tuple[Image.Image, bool]]:
+    """The uploaded reference pictures, in order, each with whether Odyssey Pro made it. Every upload is
+    deleted, even when one of them can't be used."""
+    paths = [str(p) for p in paths or []]
+    try:
+        flags = json.loads(made) if made else []
+    except ValueError:
+        flags = []
+    flags = flags if isinstance(flags, list) else []
+    try:
+        if len(paths) > h3.MAX_REFERENCES:
+            raise Refused("bad_request", f"Use up to {h3.MAX_REFERENCES} reference pictures.")
+        return [(open_picture(p), i < len(flags) and flags[i] is True) for i, p in enumerate(paths)]
+    finally:
+        for p in paths:
+            Path(p).unlink(missing_ok=True)
+
+
+# Uploads are deleted as soon as a job has read them. One whose job never started (the queue was full, say)
+# would stay, so anything left in Gradio's folder is cleared after an hour.
+UPLOAD_DIR = Path(os.environ.get("GRADIO_TEMP_DIR") or Path(tempfile.gettempdir()) / "gradio")
+UPLOAD_KEEP_SECONDS = 3600
+
+
+def clear_uploads() -> None:
+    cutoff = time.time() - UPLOAD_KEEP_SECONDS
+    for path in UPLOAD_DIR.rglob("*"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def keep_clearing_uploads() -> None:
+    while True:
+        time.sleep(600)
+        clear_uploads()
+
+
+threading.Thread(target=keep_clearing_uploads, name="odyssey-uploads", daemon=True).start()
+
+
+def start_references_api(request, want, aspect, seed, job, megapixels, project, references, made) -> dict:
+    return start_api(request, want, aspect, seed, job, megapixels, project, references=references, made=made)
+
+
+def start_api(request, want, aspect, seed, job, megapixels=16, project=None, picture=None, references=None, made="") -> dict:
     job = str(job or "")
     if not JOB_ID.match(job):
         return {"status": "error", "error": "bad_request", "message": "Send a job id of 32 hex characters."}
@@ -263,7 +325,8 @@ def start_api(request, want, aspect, seed, job, megapixels=16, project=None, pic
     filming_warmed = bool(picture) or str(want or "") == "video"
     try:
         for event in agent.run(timed(STEPS, timings), request, want, aspect, seed, megapixels=megapixels,
-                               project=project, picture=open_picture(picture)):
+                               project=project, picture=open_picture(picture),
+                               references=open_references(references, made)):
             if event.get("kind") == "video" and not filming_warmed:  # "auto" turned out to be a video
                 WARM.warm(f"job {job[:6]} films", RT.video_files())
                 filming_warmed = True
@@ -379,8 +442,11 @@ with gr.Blocks(title="Odyssey Pro") as demo:
         api_megapixels = gr.Number(label="megapixels", precision=0, value=16)
         api_project = gr.Textbox(label="project")
         api_picture = gr.File(label="picture", type="filepath")
+        api_references = gr.File(label="references", type="filepath", file_count="multiple")
+        api_made = gr.Textbox(label="made")
         api_out = gr.JSON(label="result")
-        start_go, project_go, result_go, memory_go = gr.Button(), gr.Button(), gr.Button(), gr.Button()
+        start_go, project_go, references_go = gr.Button(), gr.Button(), gr.Button()
+        result_go, memory_go = gr.Button(), gr.Button()
         # Never clicked. At startup ZeroGPU looks for @spaces.GPU functions among Gradio's own handlers,
         # and the loop reaches these four only indirectly, so they're wired up here as well.
         gpu_text, gpu_number, gpu_image, gpu_list = gr.Textbox(), gr.Number(precision=0), gr.Image(), gr.JSON()
@@ -392,6 +458,8 @@ with gr.Blocks(title="Odyssey Pro") as demo:
     start_go.click(start_api, start_inputs, api_out, api_name="start", concurrency_limit=3, concurrency_id="jobs")
     project_go.click(start_api, [*start_inputs, api_project, api_picture], api_out, api_name="start_project",
                      concurrency_limit=3, concurrency_id="jobs")
+    references_go.click(start_references_api, [*start_inputs, api_project, api_references, api_made], api_out,
+                        api_name="start_references", concurrency_limit=3, concurrency_id="jobs")
     result_go.click(result_api, [api_job], api_out, api_name="result", concurrency_limit=8)
     memory_go.click(memory_api, None, api_out, api_name="memory", concurrency_limit=2)
     plan_go.click(plan_gpu, [api_request, api_want, api_aspect], gpu_text, api_visibility="private")

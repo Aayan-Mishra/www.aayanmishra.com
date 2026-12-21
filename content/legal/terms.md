@@ -50,7 +50,7 @@ Bloom and the image tools try to refuse things like these, and Bloom may end a c
 
 # What you make
 
-**Your requests.** You're responsible for what you type, ask for and send, and you must have the right to send it (for example, a photo you send to Stallion should be yours, or one you're allowed to share). I don't claim ownership of it.
+**Your requests.** You're responsible for what you type, ask for and send, and you must have the right to send it (for example, a photo you send to Stallion, or a reference picture you use in Odyssey Playground, should be yours, or one you're allowed to use). If a reference picture shows a person, they must be 18 or over and have agreed to it being used to make what you're asking for. I don't claim ownership of it.
 
 **Pictures and videos.** I don't claim ownership of the pictures and videos you make. You can use them for personal, non-commercial things, like sharing them, posting them or keeping them. Ask me first if you'd like to use them commercially, except for what you make in Odyssey Playground during its beta, which can't be used commercially (see the [Testing Policy](/testing-policy)).
 

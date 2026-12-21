@@ -212,9 +212,16 @@ export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ ma
   };
 }
 
+type Picture = { bytes: ArrayBuffer; type: string; name: string };
+
+/** A project as the Space reads it. A character's `picture` says which of the references shows them, counting
+ *  from 1. */
+type SentProject = Omit<ProjectDraft, "characters"> & { characters: { name: string; description: string; picture?: number }[] };
+
 /** What a Playground request can bring with it: the project it's made in, whose characters, setting and look
- *  it keeps, and a picture for a video to start from. */
-export type ProExtras = { project?: ProjectDraft; picture?: { bytes: ArrayBuffer; type: string; name: string } };
+ *  it keeps, and either a picture for a video to start from, or reference pictures to base it on, each with
+ *  whether Odyssey Pro made it (so its watermark isn't copied). */
+export type ProExtras = { project?: SentProject; picture?: Picture; references?: (Picture & { made: boolean })[] };
 
 /** Queues an Odyssey Pro job, and returns its id. Only the Playground may call this, once it has checked who's
  *  asking (app/playground/make/route.ts). */
@@ -222,26 +229,35 @@ export async function startPro(
   r: ImageRequest,
   signal: AbortSignal,
   megapixels: Megapixels = DEFAULT_MP,
-  { project, picture }: ProExtras = {},
+  { project, picture, references = [] }: ProExtras = {},
 ): Promise<{ job: string } | Failed> {
+  /** sends it a picture, for the job to read and delete */
+  const upload = async ({ bytes, name, type }: Picture) => {
+    const uploaded = await uploadToSpace(process.env.ODYSSEY_PRO_SPACE_URL, bytes, name, type, {
+      signal,
+      timeoutMs: ODYSSEY_PRO.uploadTimeoutMs,
+      tag: "odyssey-pro",
+    });
+    return "error" in uploaded ? uploaded : { file: { path: uploaded.path, meta: { _type: "gradio.FileData" } } };
+  };
   const job = randomBytes(16).toString("hex");
   const want = picture ? "video" : r.kind === "either" ? "auto" : r.kind;
   const inputs: unknown[] = [r.prompt, want, r.aspect ?? "", -1, job, megapixels];
   let api = "start";
-  if (project || picture) {
-    api = "start_project";
-    let file: unknown = null;
-    if (picture) {
-      const uploaded = await uploadToSpace(process.env.ODYSSEY_PRO_SPACE_URL, picture.bytes, picture.name, picture.type, {
-        signal,
-        timeoutMs: ODYSSEY_PRO.uploadTimeoutMs,
-        tag: "odyssey-pro",
-      });
-      if ("error" in uploaded) return failed(uploaded.error);
-      file = { path: uploaded.path, meta: { _type: "gradio.FileData" } };
+  const kept = project ? JSON.stringify({ name: project.name, setting: project.setting, look: project.look, characters: project.characters }) : "";
+  if (references.length) {
+    api = "start_references";
+    const files: unknown[] = [];
+    for (const sent of await Promise.all(references.map(upload))) {
+      if ("error" in sent) return failed(sent.error);
+      files.push(sent.file);
     }
-    const kept = project && { name: project.name, setting: project.setting, look: project.look, characters: project.characters };
-    inputs.push(kept ? JSON.stringify(kept) : "", file);
+    inputs.push(kept, files, JSON.stringify(references.map((r) => r.made)));
+  } else if (project || picture) {
+    api = "start_project";
+    const sent = picture ? await upload(picture) : { file: null };
+    if ("error" in sent) return failed(sent.error);
+    inputs.push(kept, sent.file);
   }
   const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, api, inputs, {
     signal,

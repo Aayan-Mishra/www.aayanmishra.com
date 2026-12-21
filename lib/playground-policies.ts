@@ -3,7 +3,7 @@
 // (supabase/migrations/…_playground_agreements.sql). Change it to the day you change any of them in a way
 // people should accept again, and everyone is asked again the next time they open the Playground.
 
-export const AGREEMENT = "2026-12-17";
+export const AGREEMENT = "2026-12-21";
 
 /** What the tick boxes are for, in the order they're shown: each one's form field and its page. */
 export const POLICIES = [

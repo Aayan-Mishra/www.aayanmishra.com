@@ -12,17 +12,22 @@ import type { Item } from "./data";
 export const chip =
   "inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
 
-/** A button with a menu that opens above it (the composer sits at the bottom of the screen). */
+/** A button with a menu that opens above it (the composer sits at the bottom of the screen), or below. */
 export function Menu({
   label,
   button,
   children,
   className,
+  side = "up",
+  align = "left",
 }: {
   label: string;
   button: React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   className?: string;
+  side?: "up" | "down";
+  /** which edge of the button it lines up with */
+  align?: "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -43,7 +48,7 @@ export function Menu({
         {button}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-30 mb-2 min-w-56 rounded-2xl border border-border bg-background p-1.5 shadow-xl">
+        <div className={cn("absolute z-30 min-w-56 rounded-2xl border border-border bg-background p-1.5 text-left shadow-xl", side === "up" ? "bottom-full mb-2" : "top-full mt-2", align === "left" ? "left-0" : "right-0")}>
           {children(() => setOpen(false))}
         </div>
       )}

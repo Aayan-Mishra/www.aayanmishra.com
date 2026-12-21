@@ -6,6 +6,7 @@
 import type { LibraryItem } from "@/lib/server/library";
 import type { Megapixels } from "@/lib/picture-size";
 import type { Aspect, Kind } from "./composer";
+import type { Reference } from "./references";
 
 export type Stage = "starting" | "waking" | "waiting" | "making" | "filming" | "upscaling";
 
@@ -15,7 +16,8 @@ export type MakeState =
   | { phase: "error"; error: string; retry: boolean };
 
 /** One thing being made (or made), as Create shows it. `from` is the video a 2K redraw starts from,
- *  `picture` the picture a video starts from, and `project` the project it's made in. */
+ *  `picture` the picture a video starts from, `references` the pictures it's based on, and `project` the
+ *  project it's made in. */
 export type Make = {
   key: string;
   prompt: string;
@@ -25,13 +27,14 @@ export type Make = {
   started: number;
   from?: string;
   picture?: LibraryItem;
+  references?: Reference[];
   project?: string;
 } & MakeState;
 
-/** What to start: something new (in a project, or a video from a picture, by their ids), or a 2K redraw of
- *  one of your videos. */
+/** What to start: something new (in a project, or a video from a picture, by their ids, or based on some
+ *  references), or a 2K redraw of one of your videos. */
 export type Start =
-  | { action: "make"; prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels; project?: string; picture?: string }
+  | { action: "make"; prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels; project?: string; picture?: string; references?: Reference[] }
   | { action: "2k"; id: string };
 
 type Update = (state: MakeState) => void;
@@ -49,12 +52,17 @@ const WAKE_GIVE_UP_MS = 8 * 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const res = await fetch("/playground/make", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+async function post({ references, ...body }: Record<string, unknown> & { references?: Reference[] }): Promise<Record<string, unknown>> {
+  const files = (references ?? []).flatMap((r) => ("file" in r ? [r.file] : []));
+  const text = JSON.stringify({ ...body, ...(references?.length && { references: references.map((r) => ("item" in r ? r.item : "kept" in r ? `kept:${r.kept}` : "upload")) }) });
+  let form: FormData | null = null;
+  if (files.length) {
+    // pictures from the device go beside the request, in order (lib/server/references.ts)
+    form = new FormData();
+    form.append("body", text);
+    for (const f of files) form.append("reference", f, "reference.jpg");
+  }
+  const res = await fetch("/playground/make", { method: "POST", ...(form ? { body: form } : { headers: { "content-type": "application/json" }, body: text }) });
   try {
     return (await res.json()) as Record<string, unknown>;
   } catch {

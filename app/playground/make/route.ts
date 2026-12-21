@@ -1,9 +1,13 @@
 // POST /playground/make: makes something with Odyssey Pro for someone let in to the Playground, and saves
 // it to their Library (lib/server/library.ts). Each request is one step, inside Vercel Hobby's 60 seconds:
-//   { action: "make", prompt, kind, aspect, megapixels, project, picture }  queues the job (a picture at 4,
-//                                             8 or 16 MP; 16 if not given), in one of their projects and
-//                                             as a video starting from one of their pictures, if those are
-//                                             given                -> { job, ticket } | { error, retry }
+//   { action: "make", prompt, kind, aspect, megapixels, project, picture, references }  queues the job (a
+//                                             picture at 4, 8 or 16 MP; 16 if not given), in one of their
+//                                             projects, and as a video starting from one of their pictures
+//                                             or based on up to four reference pictures, if those are given
+//                                             (pictures from their device come as a form with this in it:
+//                                             lib/server/references.ts). The pictures of the project's
+//                                             characters that the prompt names count towards the four
+//                                                                  -> { job, ticket } | { error, retry }
 //                                             or, while Odyssey Pro is asleep or starting up, wakes it
 //                                             and counts nothing: ask again -> { waking: true, wait }
 //   { action: "2k", id }                      redraws one of their videos at 2560×1440 (when 2K is on)
@@ -36,14 +40,16 @@ import {
   upscaleOutcome,
 } from "@/lib/server/odyssey";
 import { getAccess } from "@/lib/server/playground-access";
-import { myProject, place, projectOf } from "@/lib/server/projects";
+import { myProject, myReference, place, projectOf } from "@/lib/server/projects";
+import { isForm, readForm, wantedReferences } from "@/lib/server/references";
 import { sameOrigin } from "@/lib/server/request";
 import { spaceState } from "@/lib/server/space-state";
 import { storageReady } from "@/lib/server/storage";
 import { sign, verify } from "@/lib/server/tickets";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
 import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
-import { MAX_PROMPT, saysSomething, type Project } from "@/lib/playground-projects";
+import { castIn, MAX_PROMPT, saysSomething } from "@/lib/playground-projects";
+import { MAX_REFERENCES, sizeWith } from "@/lib/playground-references";
 
 export const maxDuration = 60;
 
@@ -64,7 +70,12 @@ const oops = (error: string, retry = true, status = 200, extra?: Record<string, 
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
-  const text = await req.text();
+  // pictures are only read from someone who's signed in and let in
+  const early = isForm(req) ? await getAccess() : null;
+  if (early && early.state !== "in") return oops("Sign in to the Playground again.", false, 401);
+  const form = early ? await readForm(req) : null;
+  if (early && !form) return oops("Those pictures couldn't be sent. Use fewer, or smaller ones.", false, 413);
+  const text = form ? form.text : await req.text();
   if (text.length > MAX_BODY_CHARS) return json({ error: "Too large." }, 413);
   let body: Record<string, unknown>;
   try {
@@ -74,7 +85,7 @@ export async function POST(req: Request) {
     return json({ error: "Bad request." }, 400);
   }
 
-  const access = await getAccess();
+  const access = early ?? (await getAccess());
   if (access.state !== "in") return oops("Sign in to the Playground again.", false, 401);
   const me = access.userId;
   const isAdmin = access.viewer.isAdmin;
@@ -89,12 +100,17 @@ export async function POST(req: Request) {
     // up as the person signed in
     const pictureId = uuid(body.picture);
     if (body.picture && !pictureId) return oops("Bad request.", false, 400);
+    // what's made can be based on pictures from their device, their Library or their projects, but not when
+    // it's a video that already has its opening frame
+    const listed = await wantedReferences(body.references, form?.files ?? []);
+    if ("error" in listed) return oops(listed.error, false, 400);
+    if (pictureId && listed.wanted.length) return oops("A video that starts from a picture can't use reference pictures too.", false, 400);
     const kind = pictureId ? "video" : body.kind === "image" || body.kind === "video" ? body.kind : "either";
     if (typeof body.prompt === "string" && body.prompt.trim().length > MAX_PROMPT) return oops(`Keep it under ${MAX_PROMPT} characters.`, false, 400);
     const request = imageRequest({ prompt: body.prompt, kind, aspect: body.aspect }, MAX_PROMPT);
     if (!request.prompt) return oops(pictureId ? "Describe what happens in the video first." : "Describe what to make first.", false, 400);
     const what = request.kind as EventWhat;
-    let project: Project | null = null;
+    let project: Awaited<ReturnType<typeof myProject>> = null;
     if (body.project) {
       const id = uuid(body.project);
       try {
@@ -105,6 +121,17 @@ export async function POST(req: Request) {
       }
       if (!project) return oops("That project couldn't be found. Pick another one, or none.", false, 404);
     }
+    // the characters it names whose pictures go with it, after the references (the prompt bar shows who)
+    const cast = project && !pictureId ? castIn(request.prompt, project.characters) : [];
+    if (listed.wanted.length + cast.length > MAX_REFERENCES)
+      return oops(`That's ${listed.wanted.length + cast.length} pictures, counting your characters'. Use up to ${MAX_REFERENCES}: take one off, or name fewer characters.`, false, 400);
+    const wanted = [
+      ...listed.wanted,
+      ...cast.map((c) => {
+        const { id, item } = project!.pictures.find((p) => p.id === c.picture)!;
+        return item ? { item } : { kept: id };
+      }),
+    ];
     const refused = (why: Refusal) => logEvent(me, "refused", { what, prompt: request.prompt, detail: { why } });
 
     try {
@@ -136,6 +163,20 @@ export async function POST(req: Request) {
     }
     const picture = pictureId ? await myPicture(me, pictureId) : null;
     if (pictureId && !picture) return oops("That picture couldn't be found in your Library.", false, 404);
+    const references = (
+      await Promise.all(
+        wanted.map(async (r, i) => {
+          if ("bytes" in r) return { bytes: r.bytes, type: "image/jpeg", name: `reference-${i + 1}.jpg`, made: false };
+          if ("kept" in r) {
+            const kept = await myReference(me, r.kept);
+            return kept && { ...kept, name: `reference-${i + 1}.jpg`, made: false };
+          }
+          const mine = await myPicture(me, r.item);
+          return mine && { ...mine, made: true };
+        }),
+      )
+    ).filter((r) => r !== null);
+    if (references.length < wanted.length) return oops(cast.length ? "A reference picture, or a character's, couldn't be opened. Try again, or change it." : "One of those reference pictures is gone. Take it off and try again.", false, 404);
     const booked = await book(me, isAdmin, cost);
     if (!booked.ok) {
       refused(booked.why === "used" ? "share-used" : "check-failed");
@@ -144,10 +185,19 @@ export async function POST(req: Request) {
 
     // a picture's size; a video keeps its own. The GPU time booked is a 16 MP picture's, the most it can be,
     // and is settled to what it really used once it's done.
-    const megapixels = request.kind !== "video" && isMegapixels(body.megapixels) ? body.megapixels : DEFAULT_MP;
+    const megapixels = sizeWith(references.length, request.kind !== "video" && isMegapixels(body.megapixels) ? body.megapixels : DEFAULT_MP);
     const job = await startPro(request, req.signal, megapixels, {
-      ...(project && saysSomething(project) && { project }),
+      ...(project && saysSomething(project) && {
+        project: {
+          ...project,
+          characters: project.characters.map((c) => {
+            const at = cast.indexOf(c);
+            return { name: c.name, description: c.description, ...(at >= 0 && { picture: listed.wanted.length + at + 1 }) };
+          }),
+        },
+      }),
       ...(picture && { picture }),
+      references,
     });
     if (!("job" in job)) {
       await unbook(booked.id);
@@ -158,7 +208,7 @@ export async function POST(req: Request) {
     }
     await attach(booked.id, job.job);
     if (!booked.id) started(cost); // an admin's that couldn't be booked
-    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { ...(!picture && { aspect: request.aspect ?? "auto" }), ...(request.kind !== "video" && { megapixels }), ...(project && { project: project.name }), ...(pictureId && { from: pictureId }) } });
+    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { ...(!picture && { aspect: request.aspect ?? "auto" }), ...(request.kind !== "video" && { megapixels }), ...(project && { project: project.name }), ...(pictureId && { from: pictureId }), ...(references.length && { references: references.length }) } });
     // the project it goes in once it's made, signed and sent back with each check
     return json({
       job: job.job,

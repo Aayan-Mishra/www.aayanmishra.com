@@ -1,7 +1,7 @@
 "use server";
 
 // What the Playground's forms do: join the waitlist, sign out, accept the policies, delete something from
-// your Library, save and delete your projects, and (admins) let people in.
+// your Library, save and delete your projects, take a reference out of one, and (admins) let people in.
 // Each one checks who's asking itself, and the database checks again: neither relies on the page.
 
 import { revalidatePath } from "next/cache";
@@ -9,10 +9,10 @@ import { redirect } from "next/navigation";
 import { logEvent } from "@/lib/server/events";
 import { deleteMine, forgetLibrary } from "@/lib/server/library";
 import { getAccess, isAdmin } from "@/lib/server/playground-access";
-import { dropProject, forgetProjects, keepProject } from "@/lib/server/projects";
+import { dropProject, dropReference, forgetProjects, keepProject } from "@/lib/server/projects";
 import { supabase, supabaseEnv } from "@/lib/server/supabase";
 import { AGREEMENT, POLICIES } from "@/lib/playground-policies";
-import { tidyProject, type Project } from "@/lib/playground-projects";
+import { tidyProject, type ProjectDraft } from "@/lib/playground-projects";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DECISIONS = new Set(["waiting", "approved", "declined"]);
@@ -92,7 +92,7 @@ export async function deleteItem(id: string): Promise<{ ok: boolean }> {
 }
 
 /** Makes a project, or changes one of your own (`id`), and returns it as it was saved. */
-export async function saveProject(id: string | null, value: unknown): Promise<{ project: Project } | { error: string }> {
+export async function saveProject(id: string | null, value: unknown): Promise<{ project: ProjectDraft & { id: string } } | { error: string }> {
   if (id !== null && (typeof id !== "string" || !UUID.test(id))) return { error: "That project couldn't be found." };
   const tidy = tidyProject(value);
   if ("error" in tidy) return tidy;
@@ -109,9 +109,22 @@ export async function deleteProject(id: string): Promise<{ ok: boolean }> {
   const access = await getAccess();
   if (access.state !== "in") return { ok: false };
   try {
-    return { ok: await dropProject(id) };
+    return { ok: await dropProject(access.userId, id) };
   } catch (e) {
     console.error("[playground] delete project:", (e as { message?: string })?.message ?? e);
+    return { ok: false };
+  }
+}
+
+/** Takes a reference picture out of one of your own projects, and deletes its file if it's not in your Library. */
+export async function removeReference(id: string): Promise<{ ok: boolean }> {
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false };
+  const access = await getAccess();
+  if (access.state !== "in") return { ok: false };
+  try {
+    return { ok: await dropReference(id) };
+  } catch (e) {
+    console.error("[playground] remove reference:", (e as { message?: string })?.message ?? e);
     return { ok: false };
   }
 }

@@ -125,6 +125,33 @@ def stamp(image: Image.Image) -> Image.Image:
     return base.convert("RGB")
 
 
+def clear_of_mark(width: int, height: int) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The two parts of a picture this size, from its top left, that leave out the corner with the
+    watermark: everything above the mark, and everything to the left of it."""
+    mark, pad, margin = watermark(width, height)
+    above = (width, height - round((pad + mark.height - margin) * 1.1))
+    beside = (width - round((pad + mark.width - margin) * 1.05), height)
+    return above, beside
+
+
+REFERENCE_SIDE = 1024  # the short side H3-Image reads a reference at
+REFERENCE_LONGEST = 2  # how many times longer than it's wide one can be; the ends of a longer one are cut off
+
+
+def reference(picture: Image.Image, made: bool = False) -> Image.Image:
+    """A picture someone gave as a reference, at the size H3-Image reads one. One that Odyssey Pro made
+    itself (`made`) loses the edge with the watermark, so the mark isn't drawn into the new picture."""
+    picture = picture.convert("RGB")
+    if made:
+        picture = picture.crop((0, 0, *max(clear_of_mark(*picture.size), key=lambda s: s[0] * s[1])))
+    w, h = picture.size
+    cw, ch = min(w, h * REFERENCE_LONGEST), min(h, w * REFERENCE_LONGEST)
+    x, y = (w - cw) // 2, (h - ch) // 2
+    scale = REFERENCE_SIDE / min(cw, ch)
+    size = tuple(max(REFERENCE_SIDE, round(side * scale / 32) * 32) for side in (cw, ch))
+    return picture.crop((x, y, x + cw, y + ch)).resize(size, Image.LANCZOS)
+
+
 def opening_frame(picture: Image.Image, shapes: dict[str, tuple[int, int]]) -> tuple[str, Image.Image]:
     """A picture Odyssey Pro made earlier, as a video's opening frame: which of the video `shapes` it's
     closest to, and the largest part of it in that shape that leaves out the corner with the watermark,
@@ -133,12 +160,8 @@ def opening_frame(picture: Image.Image, shapes: dict[str, tuple[int, int]]) -> t
     w, h = picture.size
     shape = "landscape" if w > h * 1.15 else "portrait" if h > w * 1.15 else "square"
     ratio = shapes[shape][0] / shapes[shape][1]
-    mark, pad, margin = watermark(w, h)
-    # everything above the mark, or everything to the left of it: whichever leaves more
-    above = (w, h - round((pad + mark.height - margin) * 1.1))
-    beside = (w - round((pad + mark.width - margin) * 1.05), h)
     crops = []
-    for aw, ah in (above, beside):
+    for aw, ah in clear_of_mark(w, h):
         cw, ch = (aw, round(aw / ratio)) if aw / ratio <= ah else (round(ah * ratio), ah)
         crops.append((cw * ch, cw, ch, (aw - cw) // 2, (ah - ch) // 2))
     _, cw, ch, x, y = max(crops)

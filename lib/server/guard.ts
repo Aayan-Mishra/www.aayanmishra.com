@@ -56,6 +56,12 @@ export const FILE_LIMITS: Rule[] = [
   { windowMs: HOUR, max: 2000 },
 ];
 
+// Pictures added to a project's references: a few projects' worth at once, each one stored in Supabase.
+export const REFERENCE_LIMITS: Rule[] = [
+  { windowMs: MINUTE, max: 20 },
+  { windowMs: HOUR, max: 100 },
+];
+
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
 }

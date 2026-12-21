@@ -13,24 +13,37 @@ import { deleteItem } from "@/app/playground/actions";
 import type { LibraryItem } from "@/lib/server/library";
 import type { Viewer as Person } from "@/lib/server/playground-access";
 import { DEFAULT_MP } from "@/lib/picture-size";
-import { shapeOf, type Project } from "@/lib/playground-projects";
+import { shapeOf, type KeptReference, type Project, type ProjectDraft } from "@/lib/playground-projects";
+import { MAX_REFERENCES, sizeWith } from "@/lib/playground-references";
 import { Agree } from "./agree";
 import { Ask, AskDelete } from "./ask";
-import { Composer, type Settings } from "./composer";
+import { castOf, Composer, withReferences, type Settings, type SetSettings } from "./composer";
 import { Explore, type BannerAction } from "./explore";
 import { run, type Make, type MakeState, type Start } from "./making";
-import { newProject, Projects, unsaved, type ProjectView } from "./projects";
+import { NewProject, Projects, type ProjectView } from "./projects";
+import { fromLibrary, type Reference } from "./references";
 import { Shell, type GpuLeft, type Page } from "./shell";
 import { Benchmark, Create, Library, Viewer } from "./views";
 
 /** how often the GPU time left is checked while the page is open */
 const GPU_CHECK_MS = 60_000;
 
+/** A project once a Library picture it kept, or one of its characters had, has been deleted. */
+const withoutItem = (p: Project, item: string): Project => {
+  const face = p.pictures?.find((k) => k.item === item)?.id;
+  return {
+    ...p,
+    ...(p.references && { references: p.references.filter((r) => r.item !== item) }),
+    ...(face && { pictures: p.pictures!.filter((k) => k.id !== face), characters: p.characters.map(({ picture, ...c }) => (picture && picture !== face ? { ...c, picture } : c)) }),
+  };
+};
+
 export function Studio({
   viewer,
   waiting,
   library,
   projects: loaded,
+  keeps,
   gpu,
   twoK,
   closed,
@@ -43,6 +56,8 @@ export function Studio({
   library: { items: LibraryItem[]; used: number; limit: number } | null;
   /** your projects; null if they couldn't be loaded, missing until they're set up */
   projects?: Project[] | null;
+  /** whether projects can keep references */
+  keeps?: boolean;
   gpu: GpuLeft;
   /** whether videos can be redrawn at 2K (ODYSSEY_QUALITY) */
   twoK: boolean;
@@ -55,12 +70,13 @@ export function Studio({
 }) {
   const [page, setPage] = useState<Page>(start?.q || (start?.page === "projects" && loaded === undefined) ? "explore" : (start?.page ?? "explore"));
   const [query, setQuery] = useState(start?.q ?? "");
-  const [s, setS] = useState<Settings>({ prompt: "", kind: "auto", aspect: "auto", megapixels: DEFAULT_MP, project: null, picture: null });
-  const set = (patch: Partial<Settings>) => setS((old) => ({ ...old, ...patch }));
+  const [s, setS] = useState<Settings>({ prompt: "", kind: "auto", aspect: "auto", megapixels: DEFAULT_MP, project: null, picture: null, references: [] });
+  const set: SetSettings = (patch) => setS((old) => ({ ...old, ...(typeof patch === "function" ? patch(old) : patch) }));
   const [items, setItems] = useState(library?.items ?? null);
   const [used, setUsed] = useState(library?.used ?? 0);
   const [projects, setProjects] = useState(loaded);
-  const [projectView, setProjectView] = useState<ProjectView>({ at: "list" });
+  const [projectView, setView] = useState<ProjectView>({ at: "list" });
+  const [creating, setCreating] = useState(false);
   const [makes, setMakes] = useState<Make[]>([]);
   const [open, setOpen] = useState<LibraryItem | null>(null);
   const [gpuNow, setGpu] = useState(gpu);
@@ -103,9 +119,19 @@ export function Studio({
     return () => window.removeEventListener("keydown", key);
   }, []);
 
+  /** Shows the list of projects, or one of them, which is then the one the prompt bar makes things in (until
+   *  you go back to the list). */
+  const setProjectView = (v: ProjectView) => {
+    if (v.at === "one") set({ project: v.id });
+    else if (projectView.at === "one") set((old) => ({ project: old.project === projectView.id ? null : old.project }));
+    setView(v);
+    main.current?.scrollTo({ top: 0 });
+  };
   const go = (p: Page) => {
-    // choosing Projects again goes back to the list, unless you're writing one
-    if (p === "projects" && page === "projects" && projectView.at === "one") setProjectView({ at: "list" });
+    // choosing Projects again goes back to the list
+    if (p === "projects" && page === "projects") setProjectView({ at: "list" });
+    // coming back to a project, it's the one in the prompt bar again
+    else if (p === "projects" && projectView.at === "one") set({ project: projectView.id });
     setPage(p);
     main.current?.scrollTo({ top: 0 });
   };
@@ -127,7 +153,7 @@ export function Studio({
   const cost = needs && (s.kind === "video" || s.picture ? `about ${needs.video} min` : s.kind === "image" ? `about ${needs.image} min` : `up to ${needs.video} min`);
 
   /** Starts it, showing each step in Create, and adds it to the Library when it's saved. */
-  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "from" | "picture" | "project">, key: string = crypto.randomUUID()) => {
+  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "from" | "picture" | "references" | "project">, key: string = crypto.randomUUID()) => {
     const base = { key, ...shown, started: Date.now() };
     const show = (state: MakeState) => setMakes((old) => old.map((m) => (m.key === key ? { ...base, ...state } : m)));
     setMakes((old) => [{ ...base, phase: "making", stage: "starting" }, ...old.filter((m) => m.key !== key)]);
@@ -146,21 +172,26 @@ export function Studio({
     });
   };
   /** Starts something new, as it's described. */
-  const make = ({ prompt, kind, aspect, megapixels = DEFAULT_MP, project, picture }: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "project" | "picture">, key?: string) =>
+  const make = (
+    { prompt, kind, aspect, megapixels = DEFAULT_MP, project, picture, references }: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "project" | "picture" | "references">,
+    key?: string,
+  ) =>
     begin(
-      { action: "make", prompt, kind, aspect, megapixels, ...(project && { project }), ...(picture && { picture: picture.id }) },
-      { prompt, kind, aspect, megapixels, project, picture },
+      { action: "make", prompt, kind, aspect, megapixels, ...(project && { project }), ...(picture && { picture: picture.id }), ...(references?.length && { references }) },
+      { prompt, kind, aspect, megapixels, project, picture, references },
       key,
     );
   const send = () => {
     const prompt = s.prompt.trim();
     if (!prompt || why) return;
-    const { megapixels, picture } = s;
+    const { picture, references } = s;
     // a project deleted since it was picked isn't sent
-    const project = projects?.some((p) => p.id === s.project) ? s.project! : undefined;
+    const picked = projects?.find((p) => p.id === s.project);
+    const project = picked?.id;
+    const megapixels = sizeWith(references.length + castOf(s, picked).length, s.megapixels);
     if (picture) make({ prompt, kind: "video", aspect: shapeOf(picture.width, picture.height), megapixels, project, picture });
-    else make({ prompt, kind: s.kind, aspect: s.aspect, megapixels, project });
-    set({ prompt: "", picture: null });
+    else make({ prompt, kind: s.kind, aspect: s.aspect, megapixels, project, references });
+    set({ prompt: "", picture: null, references: [] });
     go("create");
   };
   const makeTwoK = (item: LibraryItem, key?: string) => {
@@ -182,22 +213,38 @@ export function Studio({
   /** Puts a picture in the prompt bar for a video to start from, in the project it's in. */
   const videoFrom = (item: LibraryItem) => {
     setOpen(null);
-    set({ picture: item, ...(item.project && { project: item.project }) });
+    set({ picture: item, references: [], ...(item.project && { project: item.project }) });
     focusPrompt();
   };
-  const useProject = (id: string) => {
-    set({ project: id });
+  /** Adds a picture to the references in the prompt bar, in the project it's in. */
+  const refer = (item: LibraryItem) => {
+    setOpen(null);
+    set((old) => ({ ...withReferences([fromLibrary(item)])(old), ...(item.project && { project: item.project }) }));
     focusPrompt();
   };
-  const projectSaved = (p: Project) => {
-    // one you've just made is the one you're about to use
-    if (!projects?.some((old) => old.id === p.id)) set({ project: p.id });
-    setProjects((old) => [p, ...(old ?? []).filter((x) => x.id !== p.id)]);
+  /** Puts a reference in the prompt bar, or takes it out if it's in already. */
+  const useReference = (r: Reference) => {
+    set((old) => (old.references.some((o) => o.key === r.key) ? { references: old.references.filter((o) => o.key !== r.key) } : withReferences([r])(old)));
+    focusPrompt();
   };
+  const projectSaved = (p: ProjectDraft & { id: string }) => {
+    const now = new Date().toISOString();
+    setProjects((old) => {
+      const was = old?.find((x) => x.id === p.id) ?? { created: now, ...(keeps && { references: [], pictures: [] }) };
+      // its characters' old pictures are deleted once they're not used
+      const pictures = was.pictures?.filter((k) => p.characters.some((c) => c.picture === k.id));
+      return [{ ...was, ...p, updated: now, ...(pictures && { pictures }) }, ...(old ?? []).filter((x) => x.id !== p.id)];
+    });
+  };
+  /** A project's references, changed: one kept (again, if it was there already) or taken out. */
+  const setKept = (project: string, change: (old: KeptReference[]) => KeptReference[]) =>
+    setProjects((old) => old && old.map((p) => (p.id === project ? { ...p, updated: new Date().toISOString(), references: change(p.references ?? []) } : p)));
+  /** A picture stored for one of a project's characters, who's about to be saved with it. */
+  const pictured = (project: string, r: KeptReference) =>
+    setProjects((old) => old && old.map((p) => (p.id === project ? { ...p, pictures: [...(p.pictures ?? []).filter((k) => k.id !== r.id), r] } : p)));
   const projectDeleted = (id: string) => {
     setProjects((old) => (old ?? []).filter((p) => p.id !== id));
     setItems((old) => old && old.map((i) => (i.project === id ? { ...i, project: undefined } : i)));
-    if (s.project === id) set({ project: null });
     setProjectView({ at: "list" });
   };
   // deleting asks first (AskDelete), then deletes it from the Library and its file
@@ -213,15 +260,15 @@ export function Studio({
       setItems((old) => (old ?? []).filter((i) => i.id !== item.id));
       setUsed((u) => Math.max(0, u - item.bytes));
       setMakes((old) => old.filter((m) => !(m.phase === "done" && m.item.id === item.id)));
-      if (s.picture?.id === item.id) set({ picture: null });
+      setProjects((old) => old && old.map((p) => withoutItem(p, item.id)));
+      set((old) => ({ picture: old.picture?.id === item.id ? null : old.picture, references: old.references.filter((r) => r.key !== item.id) }));
       setDeleting(null);
       setOpen(null);
     });
   const closeViewer = useCallback(() => setOpen(null), []);
 
-  // leaving mid-way would lose it: it's only saved when this page checks in and finds it done. So would
-  // leaving a project that's been written and not saved.
-  const busy = makes.some((m) => m.phase === "making") || unsaved(projectView, projects ?? []);
+  // leaving mid-way would lose it: it's only saved when this page checks in and finds it done
+  const busy = makes.some((m) => m.phase === "making");
   useEffect(() => {
     if (!busy) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -229,7 +276,7 @@ export function Studio({
     return () => window.removeEventListener("beforeunload", stay);
   }, [busy]);
   const tryThis = (request: string) => {
-    set({ prompt: request, picture: null });
+    set({ prompt: request, picture: null, references: [] });
     focusPrompt();
   };
   const bannerAction = (a: BannerAction) => {
@@ -238,8 +285,6 @@ export function Studio({
     focusPrompt();
   };
   const onTwoK = twoK ? askTwoK : undefined;
-  // the prompt bar would cover the form for writing a project
-  const writing = page === "projects" && projectView.at === "edit";
 
   return (
     <>
@@ -258,43 +303,60 @@ export function Studio({
         searchRef={search}
         mainRef={main}
         floating={
-          !writing && (
-            <Composer
-              s={s}
-              set={set}
-              onSend={send}
-              closed={why}
-              cost={cost}
-              projects={projects ?? undefined}
-              onNewProject={() => {
-                if (projectView.at !== "edit") setProjectView(newProject());
-                go("projects");
-              }}
-            />
-          )
+          <Composer
+            s={s}
+            set={set}
+            onSend={send}
+            closed={why}
+            cost={cost}
+            projects={projects ?? undefined}
+            pictures={items?.filter((i) => i.kind === "image")}
+            onNewProject={() => setCreating(true)}
+          />
         }
       >
         {page === "explore" && <Explore query={query} onTry={tryThis} onAction={bannerAction} />}
-        {page === "create" && <Create makes={makes} projects={projects ?? undefined} onRetry={retry} onOpen={setOpen} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} />}
+        {page === "create" && <Create makes={makes} projects={projects ?? undefined} onRetry={retry} onOpen={setOpen} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} />}
         {page === "projects" && projects !== undefined && (
           <Projects
             projects={projects}
             items={items ?? []}
             view={projectView}
-            onView={(v) => {
-              setProjectView(v);
-              if (v.at !== projectView.at) main.current?.scrollTo({ top: 0 });
-            }}
+            onView={setProjectView}
+            onNew={() => setCreating(true)}
             onSaved={projectSaved}
+            onPictured={pictured}
             onDeleted={projectDeleted}
-            onUse={useProject}
+            onMake={(kind) => {
+              set({ kind, picture: null });
+              focusPrompt();
+            }}
             onOpen={setOpen}
+            onKept={(project, r) => setKept(project, (old) => [...old.filter((o) => o.id !== r.id), r])}
+            onDropped={(project, r) => {
+              setKept(project, (old) => old.filter((o) => o.id !== r.id));
+              // one that was only kept there can't be used any more
+              if (!r.item) set((old) => ({ references: old.references.filter((o) => o.key !== r.id) }));
+            }}
+            using={s.references.map((r) => r.key)}
+            room={s.references.length < MAX_REFERENCES}
+            onUse={useReference}
           />
         )}
         {page === "library" && <Library items={items} projects={projects ?? undefined} used={used} limit={library?.limit ?? 0} onOpen={setOpen} />}
         {page === "benchmark" && <Benchmark />}
       </Shell>
-      {open && <Viewer item={open} projects={projects ?? undefined} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} />}
+      {open && <Viewer item={open} projects={projects ?? undefined} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} />}
+      {creating && (
+        <NewProject
+          onClose={() => setCreating(false)}
+          onSaved={(p) => {
+            projectSaved(p);
+            setProjectView({ at: "one", id: p.id });
+            setPage("projects");
+          }}
+        />
+      )}
       <AskDelete item={deleting} onCancel={() => setDeleting(null)} onDelete={reallyRemove} busy={deletingNow} error={deleteError} />
       <Ask
         open={!!twoKAsk}

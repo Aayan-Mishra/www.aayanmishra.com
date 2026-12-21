@@ -53,6 +53,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
         agreed={access.agreed}
         library={library && { items: items!, used: library.used, limit: LIBRARY_LIMIT_BYTES }}
         projects={projects === "failed" ? null : projects?.list}
+        keeps={projects !== "failed" && !!projects?.keeps}
         gpu={gpu}
         twoK={qualityReady()}
         closed={closed}

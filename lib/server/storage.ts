@@ -1,6 +1,7 @@
 // Supabase Storage, where Odyssey Playground keeps the files people make (lib/server/library.ts): one
 // private bucket, "playground-library", with a folder for each person: <user id>/<job>.<ext>, and for a
-// picture its 16 MP original beside it, <job>-full.webp.
+// picture its 16 MP original beside it, <job>-full.webp. A picture they keep in a project's references is
+// there too: <user id>/<file>-ref.jpg (lib/server/projects.ts).
 //  - Only this server puts files in and takes them out, with the project's secret key, which stays on
 //    the server. The bucket lets nobody else write, so nobody can store a file of their own.
 //  - Files are read as the signed-in person (app/playground/file/[file]), and the database only lets
@@ -12,8 +13,8 @@ export const BUCKET = "playground-library";
 
 export const storageReady = () => !!supabaseEnv() && !!secretKey();
 
-/** Paths are made by lib/server/library.ts from ids it checked; this refuses anything else. */
-const PATH = /^[0-9a-f-]{36}\/[0-9a-f]{32}(\.(webp|png|jpg|mp4)|-full\.webp)$/;
+/** Paths are made by lib/server/library.ts and projects.ts from ids they checked; this refuses anything else. */
+const PATH = /^[0-9a-f-]{36}\/[0-9a-f]{32}(\.(webp|png|jpg|mp4)|-full\.webp|-ref\.jpg)$/;
 
 function admin() {
   return serverClient()?.storage.from(BUCKET) ?? null;

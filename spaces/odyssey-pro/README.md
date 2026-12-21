@@ -46,9 +46,16 @@ against what you asked for and fixes what's wrong.
    the checked opening frame, so the expensive step only runs on a picture that has passed.
 
 A request can belong to a **project**: characters, a setting and a look. Qwen4 writes them into every
-prompt and adds each character to the checks, so they stay the same from one picture to the next. A video
+prompt and adds each character to the checks, so they stay the same from one picture to the next. A
+character can also be shown in one of the request's reference pictures (below), which is only used if they're
+in what's made. A video
 can also **start from a picture** made earlier: Qwen4 looks at it to plan what happens next, and H3 films
 from it, skipping steps 2 to 4.
+
+A request can bring up to four **reference pictures**: someone or something to show again, a place, a look
+to borrow, or a picture to change. Qwen4 looks at them first and refuses any that show someone under 18, a
+public figure or anything sexual. H3-Image then draws from them (for a video, the opening frame, which the
+clip follows), at up to 8 MP, and Qwen4 compares the result with them when it checks it.
 
 The loop is in `odyssey_pro/agent.py`. The steps that need a GPU are passed in, so the same loop runs
 on ZeroGPU (`app.py`) or on any machine with a large enough GPU.
@@ -110,6 +117,7 @@ A request runs as a job you check on, so a caller with a short time limit (like 
 |---|---|---|
 | `start` | request, want (`image`, `video` or `auto`), aspect (`square`, `portrait`, `landscape`, or empty to let Qwen4 choose), seed (-1 for random), job (32 hex characters you choose) | Starts the job. Don't wait for this call: ask `result` |
 | `start_project` | the same (with an image's `megapixels`), then project (JSON text) and picture (an uploaded file, or null) | The same, for a request in a project or a video that starts from a picture |
+| `start_references` | the same as `start` (with `megapixels`), then project, references (a list of 1 to 4 uploaded files) and made (JSON list: `true` for each one Odyssey Pro made, to cut off its watermark) | The same, for a request with reference pictures. Each upload is deleted once it's read |
 | `result` | job | `{"status": "waiting" \| "planning" \| "drawing" \| "filming" \| "done" \| "error", "stage", ...}` |
 
 Once Qwen4 has planned it, `result` includes `kind`, `aspect` and `prompt`. When it's done it also has

@@ -26,6 +26,8 @@ PLAN_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "p
 CHECK_SAMPLING = {"temperature": 0.2, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.0}
 # The longest side of the picture Qwen4 looks at: plenty to read a sign, and quick to encode.
 CHECK_SIZE = 1024
+# ... and of each reference picture, when there are more than two, so they all fit in what it can read at once
+REFERENCES_SIZE = 768
 
 
 class Server:
@@ -111,34 +113,54 @@ class Server:
 
 
 def plan(rt: Runtime, request: str, want: str, aspect: str, budget: float, project: dict | None = None,
-         picture: Image.Image | None = None) -> str:
+         picture: Image.Image | None = None, references: list[Image.Image] | None = None) -> str:
     """Qwen4's plan for a request, as JSON text (agent.parse_plan reads it). With `project`, it keeps to
-    that project's characters, setting and look; with `picture`, it's a video that starts from it."""
+    that project's characters, setting and look; with `picture`, it's a video that starts from it; with
+    `references`, what's made is based on those pictures."""
     system = "\n\n".join([prompts.PLANNER, *([prompts.PROJECT_RULES] if project else []),
-                          *([prompts.START_RULES] if picture is not None else [])])
+                          *([prompts.START_RULES] if picture is not None else []),
+                          *([prompts.REFERENCE_RULES] if references else [])])
     text = f"Request: {request}\nWanted: {want}\nShape: {aspect or 'your choice'}"
     if project:
         text += f"\n\n{prompts.project_text(project)}"
     user: str | list = text
     if picture is not None:
         user = [{"type": "image_url", "image_url": {"url": data_url(picture)}}, {"type": "text", "text": text}]
-    with Server(rt, budget, "plan", vision=picture is not None) as qwen:
-        return qwen.ask(system, user, prompts.PLAN_SCHEMA, max_tokens=1600 if project else 1400, sampling=PLAN_SAMPLING)
+    elif references:
+        user = [*show_references(references), {"type": "text", "text": text}]
+    with Server(rt, budget, "plan", vision=isinstance(user, list)) as qwen:
+        return qwen.ask(system, user, prompts.plan_schema(bool(references)),
+                        max_tokens=1600 if project or references else 1400, sampling=PLAN_SAMPLING)
 
 
-def check(rt: Runtime, image: Image.Image, items: list[str], prompt: str, budget: float) -> str:
-    """Qwen4 looks at `image` and checks it against `items`, as JSON text (agent.parse_check reads it)."""
-    user = [
+def check(rt: Runtime, image: Image.Image, items: list[str], prompt: str, budget: float,
+          references: list[Image.Image] | None = None) -> str:
+    """Qwen4 looks at `image` and checks it against `items`, as JSON text (agent.parse_check reads it), beside
+    the `references` it was made from, if there were any."""
+    system, user = prompts.CHECKER, []
+    if references:
+        system += "\n\n" + prompts.CHECK_REFERENCE_RULES
+        user = [*show_references(references), {"type": "text", "text": "The generated picture:"}]
+    user += [
         {"type": "image_url", "image_url": {"url": data_url(image)}},
         {"type": "text", "text": prompts.check_request(items, prompt)},
     ]
     with Server(rt, budget, "check", vision=True) as qwen:
-        return qwen.ask(prompts.CHECKER, user, prompts.check_schema(len(items)), max_tokens=900, sampling=CHECK_SAMPLING)
+        return qwen.ask(system, user, prompts.check_schema(len(items)), max_tokens=900, sampling=CHECK_SAMPLING)
 
 
-def data_url(image: Image.Image) -> str:
+def show_references(references: list[Image.Image]) -> list[dict]:
+    """The reference pictures as parts of a message, each after its name."""
+    size = CHECK_SIZE if len(references) <= 2 else REFERENCES_SIZE
+    parts = []
+    for i, picture in enumerate(references, 1):
+        parts += [{"type": "text", "text": f"<Picture {i}>:"}, {"type": "image_url", "image_url": {"url": data_url(picture, size)}}]
+    return parts
+
+
+def data_url(image: Image.Image, size: int = CHECK_SIZE) -> str:
     picture = image.convert("RGB")
-    picture.thumbnail((CHECK_SIZE, CHECK_SIZE), Image.LANCZOS)
+    picture.thumbnail((size, size), Image.LANCZOS)
     buf = io.BytesIO()
     picture.save(buf, format="JPEG", quality=92)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()

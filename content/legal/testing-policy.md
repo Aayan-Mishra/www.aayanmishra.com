@@ -1,6 +1,6 @@
 ---
 title: Testing Policy
-updated: 2026-12-17
+updated: 2026-12-21
 summary: The extra rules for testing Odyssey Playground while it's in beta: what you can do with what you make, what stays confidential, and keeping it secure.
 ---
 
@@ -24,6 +24,17 @@ In more detail:
 - **The watermark.** Everything the Playground makes carries the Odyssey Pro mark in its corner, and there's no way to turn it off during the beta. Don't crop, blur, cover or edit it out of anything you make.
 - **No commercial use.** While the Playground is in beta, don't use what you make in it for anything commercial: selling it, using it in ads, products or paid work, or anything else you or someone else is paid for. The Terms let you ask me about commercial use; for the Playground during the beta, the answer is no.
 - **Sharing.** You're welcome to share what you make on social media and elsewhere, with the watermark left in. Where the law or the platform asks you to, say it was made with AI.
+
+# Reference pictures
+
+You can add pictures for what you make to be based on, including one for each character in a project. When you do:
+
+- **Use pictures you have the right to use:** ones you took or made, or that you have permission for.
+- **Get people's agreement first.** Only use a picture of a real person if it's you, or they've agreed to it being used to make what you're asking for.
+- **No one under 18, and no public figures.** That includes pictures of yourself if you're under 18.
+- **Nothing sexual or intimate,** and nothing that would embarrass, harass, impersonate or mislead people about someone in the picture.
+
+The Playground checks reference pictures and refuses ones like these, but it can miss things, so following these rules is up to you. The [Privacy Policy](/privacy) explains what happens to the pictures you add.
 
 # What to expect from a beta
 
