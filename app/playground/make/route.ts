@@ -21,7 +21,8 @@
 // they make comes out of admin time first, then the time everyone shares
 // (lib/server/gpu-budget.ts). Every limit here is per account and shared by all the server's instances
 // (lib/server/rate-limit.ts), and a job that's already in someone's Library is answered from there, never
-// fetched again. What's started, made, failed or refused goes in the admins' log (lib/server/events.ts).
+// fetched again. What's started, made, failed or refused goes in the admins' log (lib/server/events.ts), which
+// is also how something whose page was closed is picked up again (lib/server/running.ts).
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
 import { logEvent, type EventWhat, type Refusal } from "@/lib/server/events";
@@ -43,9 +44,10 @@ import { getAccess } from "@/lib/server/playground-access";
 import { myProject, myReference, place, projectOf } from "@/lib/server/projects";
 import { isForm, readForm, wantedReferences } from "@/lib/server/references";
 import { sameOrigin } from "@/lib/server/request";
+import { passFor, passFor2K } from "@/lib/server/running";
 import { spaceState } from "@/lib/server/space-state";
 import { storageReady } from "@/lib/server/storage";
-import { sign, verify } from "@/lib/server/tickets";
+import { verify } from "@/lib/server/tickets";
 import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
 import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
 import { castIn, MAX_PROMPT, saysSomething } from "@/lib/playground-projects";
@@ -61,6 +63,8 @@ const ROOM_NEEDED_2K = 50 * 1024 * 1024;
  *  so the next one isn't refused for coming too soon (PRO_LIMITS) */
 const WAKING_WAIT = 10;
 const WAKING_WAIT_COUNTED = Math.ceil(PRO_LIMITS[0].windowMs / 1000) + 2;
+/** fetching what was made and saving it, which carries on if the page is closed meanwhile */
+const SAVE_MS = 45_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const uuid = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
@@ -208,13 +212,9 @@ export async function POST(req: Request) {
     }
     await attach(booked.id, job.job);
     if (!booked.id) started(cost); // an admin's that couldn't be booked
-    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { ...(!picture && { aspect: request.aspect ?? "auto" }), ...(request.kind !== "video" && { megapixels }), ...(project && { project: project.name }), ...(pictureId && { from: pictureId }), ...(references.length && { references: references.length }) } });
+    logEvent(me, "started", { what, job: job.job, prompt: request.prompt, detail: { ...(!picture && { aspect: request.aspect ?? "auto" }), ...(request.kind !== "video" && { megapixels }), ...(project && { project: project.name, projectId: project.id }), ...(pictureId && { from: pictureId }), ...(references.length && { references: references.length }) } });
     // the project it goes in once it's made, signed and sent back with each check
-    return json({
-      job: job.job,
-      ticket: sign("playground-poll", [job.job, me, ...(project ? [project.id] : [])], ODYSSEY_PRO.jobTtlMs),
-      ...(project && { echo: { project: project.id } }),
-    });
+    return json(passFor(job.job, me, project?.id));
   }
 
   if (body.action === "2k") {
@@ -266,13 +266,7 @@ export async function POST(req: Request) {
     logEvent(me, "started", { what: "2k", job: job.job, prompt: video.prompt, detail: { item: id } });
     // the 2K version is saved with what was asked for, how long it is and the project the video is in
     // (signed, sent back with each check); its size comes from the Space
-    const project = await projectOf(id);
-    const echo = { prompt: video.prompt, seconds: String(video.seconds), ...(project && { project }) };
-    return json({
-      job: job.job,
-      ticket: sign("playground-2k", [job.job, me, echo.prompt, echo.seconds, ...(project ? [project] : [])], ODYSSEY_UPSCALE.jobTtlMs),
-      echo,
-    });
+    return json(passFor2K(job.job, me, video, await projectOf(id)));
   }
 
   if (body.action === "poll") {
@@ -307,7 +301,7 @@ export async function POST(req: Request) {
         }
         return json(out.status === "unreachable" ? { status: "unreachable" } : { status: out.status, kind: "video" });
       }
-      const clip = await fetchUpscaled(out.path, req.signal);
+      const clip = await fetchUpscaled(out.path, AbortSignal.timeout(SAVE_MS));
       if (!clip) {
         logEvent(me, "failed", { what: "2k", job, detail: { error: "It was made, but couldn't be fetched.", when: "saving" } });
         return json({ status: "error", error: "It's made, but it couldn't be fetched. Try again.", retry: true });
@@ -337,7 +331,7 @@ export async function POST(req: Request) {
           settle(job, out.made.gpuSeconds, out.made.kind === "video" ? 2 : 1),
           limit("pg-done", job, [{ windowMs: ttl, max: DONE_HANDOVERS }]),
         ]);
-        return savedReply(await saveMade(me, job, out.made, req.signal), me, job, project, out.made.kind, {
+        return savedReply(await saveMade(me, job, out.made, AbortSignal.timeout(SAVE_MS)), me, job, project, out.made.kind, {
           width: out.made.width,
           height: out.made.height,
           // about how much of the day's GPU time it used (filming, on the full GPU, counts twice)

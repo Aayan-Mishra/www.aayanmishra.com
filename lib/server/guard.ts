@@ -38,8 +38,12 @@ export const PRO_LIMITS: Rule[] = [
   { windowMs: HOUR, max: 4 },
 ];
 
-// Checks on a running job, every few seconds while it works: free for the GPU, but each is a request.
-export const POLL_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 40 }];
+// Checks on a running job, every few seconds while it works: free for the GPU, but each is a request. Room
+// for a couple of jobs, or the same one open in two tabs or on two devices.
+export const POLL_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 80 }];
+
+// Thumbs up or down on what was made, and the reasons picked, each saved as it's clicked.
+export const RATE_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 60 }];
 
 // One of Bloom's tickets to make a picture can start it twice in each of two windows the ticket's life
 // spans, at most: enough to try again after a failure, not to replay it on a loop.

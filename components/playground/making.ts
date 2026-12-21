@@ -1,9 +1,11 @@
 // Makes one thing in the Playground: asks app/playground/make to start an Odyssey Pro job (or to redraw
 // one of your videos at 2K), then checks on it every few seconds until it's done and saved to the
-// Library. If Odyssey Pro has gone to sleep, it waits for it to wake up and then starts. Each step
-// reports through `update`.
+// Library. If Odyssey Pro has gone to sleep, it waits for it to wake up and then starts. Something whose
+// page was closed or reloaded is picked up again from where it's up to (`follow`, with what
+// lib/server/running.ts found). Each step reports through `update`.
 
 import type { LibraryItem } from "@/lib/server/library";
+import type { Pass } from "@/lib/server/running";
 import type { Megapixels } from "@/lib/picture-size";
 import type { Aspect, Kind } from "./composer";
 import type { Reference } from "./references";
@@ -13,11 +15,16 @@ export type Stage = "starting" | "waking" | "waiting" | "making" | "filming" | "
 export type MakeState =
   | { phase: "making"; stage: Stage; madeKind?: "image" | "video" }
   | { phase: "done"; item: LibraryItem }
-  | { phase: "error"; error: string; retry: boolean };
+  /** with `job`, it may still be going: trying again checks on it, rather than making it again */
+  | { phase: "error"; error: string; retry: boolean; job?: Job };
+
+/** Something that has started: what to check on it with, and when it started. */
+export type Job = Pass & { started: number; twoK: boolean };
 
 /** One thing being made (or made), as Create shows it. `from` is the video a 2K redraw starts from,
  *  `picture` the picture a video starts from, `references` the pictures it's based on, and `project` the
- *  project it's made in. */
+ *  project it's made in. `resumed` is set on one that was picked up again, and `once` on one that can't be
+ *  made again from here, as the pictures it was based on are gone from this page. */
 export type Make = {
   key: string;
   prompt: string;
@@ -29,6 +36,8 @@ export type Make = {
   picture?: LibraryItem;
   references?: Reference[];
   project?: string;
+  resumed?: boolean;
+  once?: boolean;
 } & MakeState;
 
 /** What to start: something new (in a project, or a video from a picture, by their ids, or based on some
@@ -44,8 +53,8 @@ const CHECK_MS: Record<Stage, number> = { starting: 2500, waking: 10_000, waitin
 /** Odyssey Pro keeps a job for 30 minutes and a video should take well under this; a 2K redraw books
  *  up to 15 minutes of GPU and may wait for one first */
 const GIVE_UP_MS = { make: 15 * 60_000, "2k": 45 * 60_000 };
-/** checks in a row that can fail (the Space waking up, say) before giving up */
-const MAX_MISSED_CHECKS = 6;
+/** checks in a row that can fail (the Wi-Fi dropping, say) before giving up */
+const MAX_MISSED_CHECKS = 12;
 
 /** waking up usually takes a minute or two */
 const WAKE_GIVE_UP_MS = 8 * 60_000;
@@ -78,9 +87,11 @@ const failed = (out: Record<string, unknown>, fallback: string) => ({
 
 const STAGES: Stage[] = ["waiting", "making", "filming", "upscaling"];
 
+/** Starts something, then checks on it until it's done. */
 export async function run(start: Start, update: Update) {
+  let queued: Record<string, unknown>;
   try {
-    let queued = await post(start);
+    queued = await post(start);
     const asked = Date.now();
     while (queued.waking === true) {
       if (Date.now() - asked > WAKE_GIVE_UP_MS)
@@ -89,31 +100,49 @@ export async function run(start: Start, update: Update) {
       await sleep(typeof queued.wait === "number" ? queued.wait * 1000 : CHECK_MS.waking);
       queued = await post(start);
     }
-    if (typeof queued.job !== "string") return update(failed(queued, "It couldn't be started. Try again."));
-    // a 2K redraw hands back what it was asked for, and anything in a project hands back which one, signed,
-    // to send with each check
-    const echo = queued.echo && typeof queued.echo === "object" ? (queued.echo as Record<string, unknown>) : {};
+  } catch {
+    return update({ phase: "error", error: "Couldn't reach the site. Check your connection and try again.", retry: true });
+  }
+  if (typeof queued.job !== "string") return update(failed(queued, "It couldn't be started. Try again."));
+  await follow({ ...(queued as Pass), started: Date.now(), twoK: start.action === "2k" }, update);
+}
 
-    const started = Date.now();
-    let stage: Stage = "waiting";
-    let missed = 0;
-    update({ phase: "making", stage });
-    while (Date.now() - started < GIVE_UP_MS[start.action]) {
-      await sleep(CHECK_MS[stage]);
-      const out = await post({ action: "poll", job: queued.job, ticket: queued.ticket, ...echo });
-      if (out.status === "done") return update({ phase: "done", item: out.item as LibraryItem });
-      if (out.status === "error") return update(failed(out, "It couldn't be made just now."));
-      if (!STAGES.includes(out.status as Stage)) {
-        // the check itself failed: the job may well still be running
-        if (++missed >= MAX_MISSED_CHECKS) return update({ phase: "error", error: "Lost track of it. Try again in a minute.", retry: true });
-        continue;
-      }
+/** The jobs being checked on in this tab, each by one loop: picking one up again takes over from the last. */
+const following = new Map<string, symbol>();
+
+/** Checks on something that has started until it's done, straight away if it's being picked up again.
+ *  However long it has been (a laptop that slept, say), it's checked once more before giving up, and what
+ *  it's still making can then be checked on again rather than made again. */
+export async function follow(job: Job, update: Update, again = false) {
+  const me = Symbol(job.job);
+  following.set(job.job, me);
+  const giveUpAt = job.started + GIVE_UP_MS[job.twoK ? "2k" : "make"];
+  let stage: Stage = "waiting";
+  let missed = 0;
+  let wait = again ? 0 : CHECK_MS[stage];
+  update({ phase: "making", stage });
+  for (;;) {
+    await sleep(wait);
+    if (following.get(job.job) !== me) return;
+    // a check that can't get through is only a missed one: it's still being made
+    const out = await post({ action: "poll", job: job.job, ticket: job.ticket, ...job.echo }).catch((): Record<string, unknown> => ({}));
+    if (following.get(job.job) !== me) return;
+    const end = (state: MakeState) => {
+      following.delete(job.job);
+      update(state);
+    };
+    if (out.status === "done") return end({ phase: "done", item: out.item as LibraryItem });
+    if (out.status === "error") return end(failed(out, "It couldn't be made just now."));
+    if (STAGES.includes(out.status as Stage)) {
       missed = 0;
       stage = out.status as Stage;
+      // after this long, one that's still waiting was lost (Odyssey Pro restarted, say)
+      if (Date.now() > giveUpAt)
+        return end({ phase: "error", error: "It's taking much longer than usual. Try again later.", retry: true, ...(stage !== "waiting" && { job }) });
       update({ phase: "making", stage, ...((out.kind === "image" || out.kind === "video") && { madeKind: out.kind }) });
+    } else if (++missed >= MAX_MISSED_CHECKS) {
+      return end({ phase: "error", error: "Lost touch with it. It may well still be going, so check again in a moment.", retry: true, job });
     }
-    update({ phase: "error", error: "It's taking much longer than usual. Try again later.", retry: true });
-  } catch {
-    update({ phase: "error", error: "Couldn't reach the site. Check your connection and try again.", retry: true });
+    wait = CHECK_MS[stage];
   }
 }

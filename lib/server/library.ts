@@ -66,8 +66,8 @@ const itemOf = (r: Row): LibraryItem => ({
   download: `/playground/file/${fileName(r.job, r.type)}?download=1${r.kind === "image" ? "&full=1" : ""}`,
 });
 
-/** The signed-in person's Library, newest first, and how much of it is used. */
-export async function myLibrary(): Promise<{ items: LibraryItem[]; used: number }> {
+/** The signed-in person's Library, newest first. */
+export async function myLibrary(): Promise<LibraryItem[]> {
   const db = await supabase();
   const { data, error } = await db
     .from("playground_items")
@@ -75,8 +75,7 @@ export async function myLibrary(): Promise<{ items: LibraryItem[]; used: number 
     .order("made_at", { ascending: false })
     .limit(2000);
   if (error) throw error;
-  const rows = (data ?? []) as Row[];
-  return { items: rows.map(itemOf), used: rows.reduce((n, r) => n + r.bytes, 0) };
+  return ((data ?? []) as Row[]).map(itemOf);
 }
 
 /** What job `job` saved to the signed-in person's Library, if it's there already. */
@@ -129,6 +128,9 @@ async function keep(owner: string, job: string, k: Keep, full?: Uint8Array): Pro
   });
   if (error || typeof id !== "string") {
     if (error?.hint === "library_full") return { error: "full" };
+    // another of their pages saved the same thing at the same moment
+    const there = error?.code === "23505" ? await savedItem(job).catch(() => null) : null;
+    if (there) return { item: there };
     console.error("[library] save:", error?.message ?? "no id");
     return { error: "failed" };
   }

@@ -1,15 +1,22 @@
 // The Logs page's contents, for admins running the beta, in the Playground's frame
 // (app/playground/admin/logs/page.tsx loads it all and checks it's an admin asking): the beta's numbers,
-// what was made each day, everyone who has signed in, and the log of what people started, made, deleted,
-// and what didn't work or was refused (lib/server/events.ts). Times are Sydney time.
+// what was made each day, how people said it came out (./rate.tsx), everyone who has signed in, and the log
+// of what people started, made, deleted, and what didn't work or was refused (lib/server/events.ts). Times
+// are Sydney time.
 
 import Link from "next/link";
+import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { reasonLabel, type Rating } from "@/lib/playground-ratings";
 import type { EventKind, EventWhat, Refusal } from "@/lib/server/events";
-import type { LogDay, LogEntry, LogPerson } from "@/lib/server/logs";
+import type { LogDay, LogEntry, LogKind, LogPerson } from "@/lib/server/logs";
 import type { Viewer } from "@/lib/server/playground-access";
+import type { RatingCounts } from "@/lib/server/ratings";
 import { cn } from "@/lib/utils";
 import { Shell, type GpuLeft } from "./shell";
 import { Heading } from "./views";
+
+/** how many days of ratings the page adds up */
+export const RATED_DAYS = 30;
 
 const TZ = "Australia/Sydney";
 const when = (iso: string) =>
@@ -62,7 +69,19 @@ function howLong(iso: string, now: number) {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-export type Filters = { kind?: EventKind; person?: string; before?: string };
+export type Filters = { kind?: LogKind; person?: string; before?: string };
+
+/** what the log can be narrowed to, in the order it's offered; the ratings once they're set up */
+const SHOW: { kind?: LogKind; label: string; rated?: boolean }[] = [
+  { label: "All" },
+  { kind: "made", label: "Made" },
+  { kind: "liked", label: "Liked", rated: true },
+  { kind: "disliked", label: "Not liked", rated: true },
+  { kind: "failed", label: "Didn't work" },
+  { kind: "refused", label: "Refused" },
+  { kind: "started", label: "Started" },
+  { kind: "deleted", label: "Deleted" },
+];
 
 /** The Logs page's address with these filters. */
 function href(f: Filters) {
@@ -179,6 +198,48 @@ function MadeChart({ days }: { days: LogDay[] }) {
   );
 }
 
+const liked = ({ up, down }: { up: number; down: number }) => (up + down ? `${up} of ${up + down}` : "none rated");
+
+/** How people said things came out: pictures and videos apart, and what was off, most common first. */
+function Opinions({ ratings }: { ratings: RatingCounts }) {
+  const { image, video, reasons } = ratings;
+  const most = Math.max(...reasons.map((r) => r.n), 1);
+  if (!image.up && !image.down && !video.up && !video.down) return <p className="text-sm text-subtle">Nobody has rated anything yet.</p>;
+  return (
+    <div className="grid gap-8 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <dl className="grid grid-cols-2 content-start gap-4 sm:grid-cols-1">
+        {[
+          { label: "Pictures liked", n: image },
+          { label: "Videos liked", n: video },
+        ].map(({ label, n }) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">{liked(n)}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <p className="mb-3 text-xs text-muted-foreground">What was off</p>
+        {reasons.length === 0 ? (
+          <p className="text-sm text-subtle">No reasons given.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {reasons.map(({ reason, n }) => (
+              <li key={reason} className="grid grid-cols-[9.5rem_minmax(0,1fr)_2rem] items-center gap-3 text-sm">
+                <span className="truncate">{reasonLabel(reason)}</span>
+                <span aria-hidden className="h-2">
+                  <span className="block h-full rounded-r-[4px] bg-foreground/75" style={{ width: `${(n / most) * 100}%` }} />
+                </span>
+                <span className="text-right text-muted-foreground tabular-nums">{n}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function People({ people, filters }: { people: LogPerson[]; filters: Filters }) {
   const cell = "py-2.5 pr-4 align-top";
   // the page is made on the server for each visit, so this is when it was asked for
@@ -273,6 +334,17 @@ function details(e: LogEntry) {
   return parts.join(" · ");
 }
 
+/** What the person who made something said about it. */
+function Opinion({ rating }: { rating: Rating }) {
+  const Icon = rating.good ? ThumbsUp : ThumbsDown;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", rating.good ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300")}>
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      {rating.good ? "Liked" : ["Not liked", rating.reasons.map(reasonLabel).join(", ")].filter(Boolean).join(": ")}
+    </span>
+  );
+}
+
 function Entry({ e, person }: { e: LogEntry; person: LogPerson | undefined }) {
   return (
     <li className="flex gap-3 py-3.5">
@@ -294,6 +366,7 @@ function Entry({ e, person }: { e: LogEntry; person: LogPerson | undefined }) {
           </Link>
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", KIND[e.kind].tone)}>{KIND[e.kind].label}</span>
           {e.what && <span className="text-xs text-subtle">{WHAT[e.what]}</span>}
+          {e.rating && <Opinion rating={e.rating} />}
         </p>
         {e.prompt && <p className="mt-1 line-clamp-2 text-sm leading-6 text-muted-foreground">“{e.prompt}”</p>}
         <p className="mt-0.5 text-xs text-subtle">{details(e)}</p>
@@ -304,6 +377,16 @@ function Entry({ e, person }: { e: LogEntry; person: LogPerson | undefined }) {
     </li>
   );
 }
+
+type LogData = {
+  people: LogPerson[];
+  days: LogDay[];
+  /** null until ratings are set up */
+  ratings: RatingCounts | null;
+  entries: LogEntry[];
+  /** where the next lot of entries starts, if there are more */
+  next: string | null;
+};
 
 export function Logs({
   viewer,
@@ -316,7 +399,7 @@ export function Logs({
   waiting: number;
   gpu: GpuLeft;
   /** "missing" while the log's SQL hasn't been run; "error" if it couldn't be read */
-  data: { people: LogPerson[]; days: LogDay[]; entries: LogEntry[]; more: boolean } | "missing" | "error";
+  data: LogData | "missing" | "error";
   filters: Filters;
 }) {
   return (
@@ -338,7 +421,7 @@ export function Logs({
   );
 }
 
-function Contents({ people, days, entries, more, filters }: { people: LogPerson[]; days: LogDay[]; entries: LogEntry[]; more: boolean; filters: Filters }) {
+function Contents({ people, days, ratings, entries, next, filters }: LogData & { filters: Filters }) {
   const byId = new Map(people.map((p) => [p.id, p]));
   const week = days.slice(-7);
   const sum = (k: keyof Omit<LogDay, "day">) => week.reduce((n, d) => n + d[k], 0);
@@ -351,10 +434,12 @@ function Contents({ people, days, entries, more, filters }: { people: LogPerson[
   const gpuToday = people.reduce((n, p) => n + p.gpuSeconds, 0);
   const gpuAdmins = people.reduce((n, p) => n + (p.isAdmin ? p.gpuSeconds : 0), 0);
   const who = filters.person ? byId.get(filters.person) : undefined;
+  const up = ratings ? ratings.image.up + ratings.video.up : 0;
+  const rated = ratings ? up + ratings.image.down + ratings.video.down : 0;
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Tile label="Signed in" value={people.length} note={`${letIn} let in · ${waitingNow} waiting`} />
         <Tile label="Active this week" value={active7} note="did anything in 7 days" />
         <Tile label="Made this week" value={made7} note={`${sum("images")} pictures · ${sum("videos") + sum("upscaled")} videos`} />
@@ -363,6 +448,11 @@ function Contents({ people, days, entries, more, filters }: { people: LogPerson[
           value={failed7}
           note={`${made7 + failed7 ? Math.round((failed7 / (made7 + failed7)) * 100) : 0}% of what finished · ${sum("refused")} refused`}
         />
+        <Tile
+          label={`Liked, last ${RATED_DAYS} days`}
+          value={rated ? `${Math.round((up / rated) * 100)}%` : "—"}
+          note={!ratings ? "ratings aren't set up yet" : rated ? `${up} thumbs up · ${rated - up} down` : "nothing rated yet"}
+        />
         <Tile label="GPU time today" value={gpuTime(gpuToday)} note={`${gpuTime(gpuToday - gpuAdmins)} by people · ${gpuTime(gpuAdmins)} by admins`} />
       </div>
 
@@ -370,6 +460,21 @@ function Contents({ people, days, entries, more, filters }: { people: LogPerson[
         <h2 className="text-sm font-semibold">Made each day</h2>
         <p className="mt-0.5 mb-6 text-xs text-muted-foreground">Pictures, videos and 2K videos, over the last 14 days. Point at a day for its numbers.</p>
         <MadeChart days={days} />
+      </section>
+
+      <section className="mt-8 rounded-3xl border border-border p-5 sm:p-6">
+        <h2 className="text-sm font-semibold">How it came out</h2>
+        <p className="mt-0.5 mb-5 text-xs text-muted-foreground">
+          What people said about the things they made, over the last {RATED_DAYS} days. Choose Not liked below to see each one.
+        </p>
+        {ratings ? (
+          <Opinions ratings={ratings} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Ratings aren&apos;t set up yet. Run <code className="font-mono text-xs">supabase/migrations/20261221020000_playground_ratings.sql</code> in the Supabase SQL
+            editor, then reload.
+          </p>
+        )}
       </section>
 
       <section className="mt-8">
@@ -399,17 +504,17 @@ function Contents({ people, days, entries, more, filters }: { people: LogPerson[
             </p>
           </div>
           <nav aria-label="Show" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            {([undefined, "made", "failed", "refused", "started", "deleted"] as (EventKind | undefined)[]).map((k) => (
+            {SHOW.filter((s) => ratings || !s.rated).map(({ kind, label }) => (
               <Link
-                key={k ?? "all"}
-                href={href({ kind: k, person: filters.person })}
-                aria-current={filters.kind === k ? "page" : undefined}
+                key={label}
+                href={href({ kind, person: filters.person })}
+                aria-current={filters.kind === kind ? "page" : undefined}
                 className={cn(
                   "flex h-8 shrink-0 items-center rounded-full px-3.5 text-sm transition-colors",
-                  filters.kind === k ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
+                  filters.kind === kind ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
                 )}
               >
-                {k ? KIND[k].label : "All"}
+                {label}
               </Link>
             ))}
           </nav>
@@ -423,16 +528,16 @@ function Contents({ people, days, entries, more, filters }: { people: LogPerson[
             ))}
           </ul>
         )}
-        {(more || filters.before) && (
+        {(next || filters.before) && (
           <div className="mt-4 flex justify-center gap-2">
             {filters.before && (
               <Link href={href({ kind: filters.kind, person: filters.person })} className="h-9 rounded-full border border-border px-4 text-sm leading-9 text-muted-foreground hover:text-foreground">
                 Newest
               </Link>
             )}
-            {more && (
+            {next && (
               <Link
-                href={href({ kind: filters.kind, person: filters.person, before: entries.at(-1)!.at })}
+                href={href({ kind: filters.kind, person: filters.person, before: next })}
                 className="h-9 rounded-full border border-border px-4 text-sm leading-9 text-muted-foreground hover:text-foreground"
               >
                 Older

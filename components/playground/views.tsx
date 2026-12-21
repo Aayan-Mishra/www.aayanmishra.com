@@ -12,6 +12,7 @@ import type { LibraryItem } from "@/lib/server/library";
 import { cn } from "@/lib/utils";
 import { BENCH, PROOF, byId, type Item } from "./data";
 import type { Make, Stage } from "./making";
+import { Rate, type Ratings } from "./rate";
 import { ReferenceThumbs, type Reference } from "./references";
 import { chip } from "./ui";
 
@@ -153,7 +154,11 @@ function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
   }, []);
   // when it reached the step it's on
   const [step, setStep] = useState({ stage: make.stage, at: make.started });
-  if (step.stage !== make.stage) setStep({ stage: make.stage, at: now });
+  if (step.stage !== make.stage) {
+    // one picked up again was already on its step: about since it started, or for filming a little after
+    const on = make.resumed && step.stage === "waiting" ? Math.min(now, make.started + (make.stage === "filming" ? 45_000 : 0)) : now;
+    setStep({ stage: make.stage, at: on });
+  }
 
   const video = make.madeKind === "video" || make.kind === "video";
   const first = make.stage === "waking" ? "Waking up" : "In line";
@@ -211,7 +216,7 @@ function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
   );
 }
 
-function Entry({ request, when, tags, references, children, actions }: { request: string; when: string; tags: string[]; references?: Reference[]; children: React.ReactNode; actions?: React.ReactNode }) {
+function Entry({ request, when, tags, references, children, actions, after }: { request: string; when: string; tags: string[]; references?: Reference[]; children: React.ReactNode; actions?: React.ReactNode; after?: React.ReactNode }) {
   return (
     <article>
       <div className="flex items-start justify-between gap-4">
@@ -222,12 +227,15 @@ function Entry({ request, when, tags, references, children, actions }: { request
       {references && references.length > 0 && <ReferenceThumbs references={references} />}
       <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-muted">{children}</div>
       {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
+      {after}
     </article>
   );
 }
 
 export function Create({
   makes,
+  pickingUp,
+  canLeave,
   projects,
   onRetry,
   onOpen,
@@ -235,8 +243,13 @@ export function Create({
   onTwoK,
   onVideo,
   onRefer,
+  rating,
 }: {
   makes: Make[];
+  /** something from last time is about to show */
+  pickingUp: boolean;
+  /** whether what's being made is picked up again after leaving */
+  canLeave: boolean;
   projects?: Project[];
   onRetry: (key: string) => void;
   onOpen: (item: LibraryItem) => void;
@@ -247,15 +260,21 @@ export function Create({
   onVideo?: (item: LibraryItem) => void;
   /** uses a picture as a reference */
   onRefer?: (item: LibraryItem) => void;
+  /** missing until ratings are set up */
+  rating?: Ratings;
 }) {
-  const busy = makes.some((m) => m.phase === "making");
+  const busy = makes.filter((m) => m.phase === "making");
+  const note = !busy.length
+    ? "Everything you make is saved to your Library. Only you can see it."
+    : !canLeave
+      ? "Keep this page open until it's done: it's saved to your Library when it's finished."
+      : busy.some((m) => m.stage === "waking")
+        ? "Keep this page open until Odyssey Pro has woken up and started."
+        : "You can close this page. Come back within 30 minutes and it's saved to your Library.";
   return (
     <div className="mx-auto max-w-3xl">
-      <Heading
-        title="Create"
-        note={busy ? "Keep this page open until it's done: it's saved to your Library when it's finished." : "Everything you make is saved to your Library. Only you can see it."}
-      />
-      {makes.length === 0 ? (
+      <Heading title="Create" note={note} />
+      {makes.length === 0 && pickingUp ? null : makes.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border px-6 py-14 text-center">
           <p className="text-[15px]">Describe a picture or a video below.</p>
           <p className="mt-1 text-sm text-muted-foreground">A picture takes about 1½ minutes, and a five-second video with sound about 5.</p>
@@ -282,9 +301,9 @@ export function Create({
                   references={m.references}
                   tags={[...inProject, kindTag]}
                   actions={
-                    m.retry ? (
+                    m.job || (m.retry && !m.once) ? (
                       <Action icon={<RotateCcw className="size-3.5" />} onClick={() => onRetry(m.key)}>
-                        Try again
+                        {m.job ? "Check again" : "Try again"}
                       </Action>
                     ) : undefined
                   }
@@ -325,6 +344,7 @@ export function Create({
                     <span className="ml-auto text-xs text-subtle">Saved to your Library</span>
                   </>
                 }
+                after={rating && <Rate item={item} {...rating} className="mt-3" />}
               >
                 <Media item={item} className="max-h-[70vh]" />
               </Entry>
@@ -461,6 +481,7 @@ export function Viewer({
   onTwoK,
   onVideo,
   onRefer,
+  rating,
 }: {
   item: LibraryItem;
   projects?: Project[];
@@ -469,6 +490,7 @@ export function Viewer({
   onTwoK?: (item: LibraryItem) => void;
   onVideo?: (item: LibraryItem) => void;
   onRefer?: (item: LibraryItem) => void;
+  rating?: Ratings;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -521,6 +543,7 @@ export function Viewer({
             </Action>
           </div>
         </div>
+        {rating && <Rate item={item} {...rating} className="mt-4" />}
       </div>
     </div>
   );

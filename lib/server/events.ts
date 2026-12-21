@@ -2,7 +2,8 @@
 // what's made, what fails or is refused, and what they delete. One row each, in Supabase
 // (supabase/migrations/…_playground_logs.sql), written only by this server with the secret key and kept
 // 90 days. Writing happens after the response has gone, so it never slows anyone down, and a row that
-// can't be written is only a gap in the log.
+// can't be written is only a gap in the log. It's also how something whose page was closed before it was
+// done is found again (./running.ts).
 
 import { after } from "next/server";
 import { serverClient } from "./supabase";

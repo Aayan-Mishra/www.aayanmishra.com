@@ -2,24 +2,28 @@
 
 // Odyssey Playground: its own full-screen app, in the Playground's frame (./shell.tsx), with its pages and
 // the prompt bar floating at the bottom. What you send is made with Odyssey Pro (./making.ts) and saved to
-// your Library (lib/server/library.ts); videos there can be redrawn at 2K once that's switched on. Today's
+// your Library (lib/server/library.ts); videos there can be redrawn at 2K once that's switched on. Anything
+// still being made when you last left is picked up again (lib/server/running.ts), and you can say how each
+// thing came out (./rate.tsx). Today's
 // GPU time is checked every minute, and after anything starts or finishes. Until someone has accepted the
 // policies (./agree.tsx), that's all they're asked to do. Deleting, and redrawing at 2K, ask first in the
 // Playground's own dialogs (./ask.tsx).
 
 import { Clock, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { deleteItem } from "@/app/playground/actions";
+import { deleteItem, rateItem } from "@/app/playground/actions";
 import type { LibraryItem } from "@/lib/server/library";
 import type { Viewer as Person } from "@/lib/server/playground-access";
-import { DEFAULT_MP } from "@/lib/picture-size";
+import type { Unfinished } from "@/lib/server/running";
+import { DEFAULT_MP, isMegapixels } from "@/lib/picture-size";
 import { shapeOf, type KeptReference, type Project, type ProjectDraft } from "@/lib/playground-projects";
+import type { Rating } from "@/lib/playground-ratings";
 import { MAX_REFERENCES, sizeWith } from "@/lib/playground-references";
 import { Agree } from "./agree";
 import { Ask, AskDelete } from "./ask";
-import { castOf, Composer, withReferences, type Settings, type SetSettings } from "./composer";
+import { castOf, Composer, withReferences, type Aspect, type Settings, type SetSettings } from "./composer";
 import { Explore, type BannerAction } from "./explore";
-import { run, type Make, type MakeState, type Start } from "./making";
+import { follow, run, type Job, type Make, type MakeState, type Start } from "./making";
 import { NewProject, Projects, type ProjectView } from "./projects";
 import { fromLibrary, type Reference } from "./references";
 import { Shell, type GpuLeft, type Page } from "./shell";
@@ -38,10 +42,36 @@ const withoutItem = (p: Project, item: string): Project => {
   };
 };
 
+const ASPECTS: readonly string[] = ["auto", "landscape", "square", "portrait"] satisfies Aspect[];
+
+/** Something the server found still being made, as Create shows it, and what to check on it with. */
+function pickedUp(u: Unfinished, items: LibraryItem[]): { job: Job; shown: Omit<Make, keyof MakeState> } {
+  const picture = u.what === "2k" ? undefined : items.find((i) => i.id === u.from);
+  return {
+    job: { job: u.job, ticket: u.ticket, echo: u.echo, started: u.started, twoK: u.what === "2k" },
+    shown: {
+      key: u.job,
+      prompt: u.prompt,
+      kind: u.what === "either" ? "auto" : u.what === "2k" ? "video" : u.what,
+      aspect: u.what === "2k" ? "landscape" : picture ? shapeOf(picture.width, picture.height) : ASPECTS.includes(u.aspect ?? "") ? (u.aspect as Aspect) : "auto",
+      megapixels: isMegapixels(u.megapixels) ? u.megapixels : undefined,
+      started: u.started,
+      from: u.what === "2k" ? u.from : undefined,
+      picture,
+      project: u.project,
+      resumed: true,
+      // its pictures from the device went with the page it was started on
+      once: u.references > 0 || (!!u.from && u.what !== "2k" && !picture),
+    },
+  };
+}
+
 export function Studio({
   viewer,
   waiting,
   library,
+  running,
+  ratings: rated,
   projects: loaded,
   keeps,
   gpu,
@@ -53,7 +83,11 @@ export function Studio({
   viewer: Person;
   waiting: number;
   /** null if it couldn't be loaded */
-  library: { items: LibraryItem[]; used: number; limit: number } | null;
+  library: { items: LibraryItem[]; limit: number } | null;
+  /** what was still being made when they last left; null if that can't be told, so leaving would lose it */
+  running: Unfinished[] | null;
+  /** how they said their things came out, by id; null until ratings are set up, and then they aren't asked */
+  ratings: Record<string, Rating> | null;
   /** your projects; null if they couldn't be loaded, missing until they're set up */
   projects?: Project[] | null;
   /** whether projects can keep references */
@@ -68,12 +102,15 @@ export function Studio({
   /** whether they've accepted the policies as they are now */
   agreed: boolean;
 }) {
-  const [page, setPage] = useState<Page>(start?.q || (start?.page === "projects" && loaded === undefined) ? "explore" : (start?.page ?? "explore"));
+  const [page, setPage] = useState<Page>(
+    start?.q || (start?.page === "projects" && loaded === undefined) ? "explore" : (start?.page ?? (running?.length ? "create" : "explore")),
+  );
   const [query, setQuery] = useState(start?.q ?? "");
   const [s, setS] = useState<Settings>({ prompt: "", kind: "auto", aspect: "auto", megapixels: DEFAULT_MP, project: null, picture: null, references: [] });
   const set: SetSettings = (patch) => setS((old) => ({ ...old, ...(typeof patch === "function" ? patch(old) : patch) }));
   const [items, setItems] = useState(library?.items ?? null);
-  const [used, setUsed] = useState(library?.used ?? 0);
+  const used = (items ?? []).reduce((n, i) => n + i.bytes, 0);
+  const [ratings, setRatings] = useState(rated);
   const [projects, setProjects] = useState(loaded);
   const [projectView, setView] = useState<ProjectView>({ at: "list" });
   const [creating, setCreating] = useState(false);
@@ -152,25 +189,37 @@ export function Studio({
   }
   const cost = needs && (s.kind === "video" || s.picture ? `about ${needs.video} min` : s.kind === "image" ? `about ${needs.image} min` : `up to ${needs.video} min`);
 
-  /** Starts it, showing each step in Create, and adds it to the Library when it's saved. */
-  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "from" | "picture" | "references" | "project">, key: string = crypto.randomUUID()) => {
-    const base = { key, ...shown, started: Date.now() };
-    const show = (state: MakeState) => setMakes((old) => old.map((m) => (m.key === key ? { ...base, ...state } : m)));
-    setMakes((old) => [{ ...base, phase: "making", stage: "starting" }, ...old.filter((m) => m.key !== key)]);
-    let counted = false;
-    void run(what, (state) => {
-      show(state);
-      // once it has started (or failed to), the GPU time left has changed
-      if (!counted || state.phase !== "making") {
-        counted = true;
-        void checkGpu();
-      }
-      if (state.phase === "done") {
-        setItems((old) => [state.item, ...(old ?? []).filter((i) => i.id !== state.item.id)]);
-        setUsed((u) => u + state.item.bytes);
-      }
-    });
-  };
+  /** Shows something being made in Create, step by step as `go` reports them, and adds it to the Library when
+   *  it's saved. */
+  const track = useCallback(
+    (base: Omit<Make, keyof MakeState>, first: MakeState, go: (update: (state: MakeState) => void) => Promise<void>) => {
+      const at = (state: MakeState): Make => ({ ...base, ...state });
+      setMakes((old) => (old.some((m) => m.key === base.key) ? old.map((m) => (m.key === base.key ? at(first) : m)) : [at(first), ...old]));
+      let counted = false;
+      void go((state) => {
+        setMakes((old) => old.map((m) => (m.key === base.key ? at(state) : m)));
+        // once it has started (or failed to), the GPU time left has changed
+        if (!counted || state.phase !== "making") {
+          counted = true;
+          void checkGpu();
+        }
+        if (state.phase === "done") setItems((old) => [state.item, ...(old ?? []).filter((i) => i.id !== state.item.id)]);
+      });
+    },
+    [checkGpu],
+  );
+  /** Starts it. */
+  const begin = (what: Start, shown: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "from" | "picture" | "references" | "project">, key: string = crypto.randomUUID()) =>
+    track({ key, ...shown, started: Date.now() }, { phase: "making", stage: "starting" }, (update) => run(what, update));
+  /** Carries on checking on something that has already started. */
+  const pickUp = useCallback((job: Job, shown: Omit<Make, keyof MakeState>) => track(shown, { phase: "making", stage: "waiting" }, (update) => follow(job, update, true)), [track]);
+  // what was still being made when they last left, oldest first so the newest ends up on top
+  const [left] = useState(() => (running ?? []).map((u) => pickedUp(u, library?.items ?? [])).reverse());
+  const [pickingUp, setPickingUp] = useState(left.length > 0);
+  useEffect(() => {
+    for (const { job, shown } of left) pickUp(job, shown);
+    setPickingUp(false);
+  }, [left, pickUp]);
   /** Starts something new, as it's described. */
   const make = (
     { prompt, kind, aspect, megapixels = DEFAULT_MP, project, picture, references }: Pick<Make, "prompt" | "kind" | "aspect" | "megapixels" | "project" | "picture" | "references">,
@@ -206,8 +255,11 @@ export function Studio({
   };
   const retry = (key: string) => {
     const m = makes.find((x) => x.key === key);
-    if (!m) return;
-    if (m.from) begin({ action: "2k", id: m.from }, { prompt: m.prompt, kind: m.kind, aspect: m.aspect, from: m.from }, key);
+    if (!m || m.phase !== "error") return;
+    const { phase: _phase, error: _error, retry: _retry, job, ...shown } = m;
+    // it may still be going: check on it, rather than make it again
+    if (job) pickUp(job, { ...shown, resumed: true });
+    else if (m.from) begin({ action: "2k", id: m.from }, { prompt: m.prompt, kind: m.kind, aspect: m.aspect, from: m.from }, key);
     else make(m, key);
   };
   /** Puts a picture in the prompt bar for a video to start from, in the project it's in. */
@@ -258,7 +310,6 @@ export function Studio({
       const { ok } = await deleteItem(item.id);
       if (!ok) return setDeleteError("It couldn't be deleted. Try again in a minute.");
       setItems((old) => (old ?? []).filter((i) => i.id !== item.id));
-      setUsed((u) => Math.max(0, u - item.bytes));
       setMakes((old) => old.filter((m) => !(m.phase === "done" && m.item.id === item.id)));
       setProjects((old) => old && old.map((p) => withoutItem(p, item.id)));
       set((old) => ({ picture: old.picture?.id === item.id ? null : old.picture, references: old.references.filter((r) => r.key !== item.id) }));
@@ -266,9 +317,19 @@ export function Studio({
       setOpen(null);
     });
   const closeViewer = useCallback(() => setOpen(null), []);
+  /** Says how something came out, straight away, and puts it back if it couldn't be saved. */
+  const rateThis = async (item: LibraryItem, rating: Rating | null) => {
+    const put = (r: Rating | null | undefined) => setRatings((old) => old && { ...Object.fromEntries(Object.entries(old).filter(([id]) => id !== item.id)), ...(r && { [item.id]: r }) });
+    const before = ratings?.[item.id];
+    put(rating);
+    const { ok } = await rateItem(item.id, rating).catch(() => ({ ok: false }));
+    if (!ok) put(before);
+    return ok;
+  };
 
-  // leaving mid-way would lose it: it's only saved when this page checks in and finds it done
-  const busy = makes.some((m) => m.phase === "making");
+  // leaving before it has started would lose it; after that it's picked up again, if they come back in time
+  const canLeave = running !== null;
+  const busy = makes.some((m) => m.phase === "making" && (!canLeave || m.stage === "starting" || m.stage === "waking"));
   useEffect(() => {
     if (!busy) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -285,6 +346,7 @@ export function Studio({
     focusPrompt();
   };
   const onTwoK = twoK ? askTwoK : undefined;
+  const rating = ratings ? { ratings, onRate: rateThis } : undefined;
 
   return (
     <>
@@ -316,7 +378,21 @@ export function Studio({
         }
       >
         {page === "explore" && <Explore query={query} onTry={tryThis} onAction={bannerAction} />}
-        {page === "create" && <Create makes={makes} projects={projects ?? undefined} onRetry={retry} onOpen={setOpen} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} />}
+        {page === "create" && (
+          <Create
+            makes={makes}
+            pickingUp={pickingUp}
+            canLeave={canLeave}
+            projects={projects ?? undefined}
+            onRetry={retry}
+            onOpen={setOpen}
+            onDelete={remove}
+            onTwoK={onTwoK}
+            onVideo={videoFrom}
+            onRefer={refer}
+            rating={rating}
+          />
+        )}
         {page === "projects" && projects !== undefined && (
           <Projects
             projects={projects}
@@ -346,7 +422,7 @@ export function Studio({
         {page === "library" && <Library items={items} projects={projects ?? undefined} used={used} limit={library?.limit ?? 0} onOpen={setOpen} />}
         {page === "benchmark" && <Benchmark />}
       </Shell>
-      {open && <Viewer item={open} projects={projects ?? undefined} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} />}
+      {open && <Viewer item={open} projects={projects ?? undefined} onClose={closeViewer} onDelete={remove} onTwoK={onTwoK} onVideo={videoFrom} onRefer={refer} rating={rating} />}
       {creating && (
         <NewProject
           onClose={() => setCreating(false)}

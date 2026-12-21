@@ -4,12 +4,12 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Logs, type Filters } from "@/components/playground/logs";
-import type { EventKind } from "@/lib/server/events";
+import { Logs, RATED_DAYS, type Filters } from "@/components/playground/logs";
 import { dayStart } from "@/lib/server/gpu-share";
-import { LOG_KINDS, logDays, logEntries, logPeople } from "@/lib/server/logs";
+import { LOG_KINDS, logDays, logEntries, logPeople, type LogKind } from "@/lib/server/logs";
 import { getAccess } from "@/lib/server/playground-access";
 import { gpuLeft } from "@/lib/server/playground-gpu";
+import { ratingCounts } from "@/lib/server/ratings";
 
 export const metadata: Metadata = {
   title: "Logs · Odyssey Playground",
@@ -25,7 +25,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
   if (access.state !== "in" || !access.viewer.isAdmin) notFound();
   const asked = await searchParams;
   const filters: Filters = {
-    kind: LOG_KINDS.includes(asked.kind as EventKind) ? (asked.kind as EventKind) : undefined,
+    kind: LOG_KINDS.includes(asked.kind as LogKind) ? (asked.kind as LogKind) : undefined,
     person: asked.person && UUID.test(asked.person) ? asked.person : undefined,
     before: asked.before && !Number.isNaN(Date.parse(asked.before)) ? new Date(asked.before).toISOString() : undefined,
   };
@@ -33,8 +33,8 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
   const [gpu, since] = await Promise.all([gpuLeft({ id: access.userId, isAdmin: true }), dayStart()]);
   let data: Parameters<typeof Logs>[0]["data"];
   try {
-    const [people, days, log] = await Promise.all([logPeople(since), logDays(14), logEntries(filters)]);
-    data = { people, days, ...log };
+    const [people, days, log, ratings] = await Promise.all([logPeople(since), logDays(14), logEntries(filters), ratingCounts(RATED_DAYS)]);
+    data = { people, days, ratings, ...log };
   } catch (e) {
     const code = (e as { code?: string })?.code;
     if (!code || !MISSING.has(code)) console.error("[logs]", e instanceof Error ? e.message : e);

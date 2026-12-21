@@ -1,10 +1,13 @@
 // What the admins' Logs page shows (app/playground/admin/logs): everyone who has signed in, each day's
-// numbers, and the log itself (lib/server/events.ts), with what each thing made looks like. Read as the
-// signed-in admin: the database gives anyone else nothing (supabase/migrations/…_playground_logs.sql).
+// numbers, and the log itself (lib/server/events.ts), with what each thing made looks like and how the
+// person who made it said it came out (./ratings.ts). Read as the signed-in admin: the database gives anyone
+// else nothing (supabase/migrations/…_playground_logs.sql).
 
 import type { EventKind, EventWhat } from "./events";
 import { fileName, type FileType } from "./library";
+import type { Rating } from "@/lib/playground-ratings";
 import type { Status } from "./playground-access";
+import { ratedJobs, ratingsOf } from "./ratings";
 import { supabase } from "./supabase";
 
 export type LogPerson = {
@@ -46,9 +49,13 @@ export type LogEntry = {
   startedAt: string | null;
   /** what it made, while it's still in their Library */
   item: { src: string; kind: "image" | "video"; width: number; height: number } | null;
+  /** how they said what it made came out, if they did */
+  rating: Rating | null;
 };
 
-export const LOG_KINDS = ["started", "made", "failed", "refused", "deleted"] as const satisfies readonly EventKind[];
+/** What the log can be narrowed to: one kind of line, or what was made that got a thumbs up or down. */
+export type LogKind = EventKind | "liked" | "disliked";
+export const LOG_KINDS = ["made", "liked", "disliked", "failed", "refused", "started", "deleted"] as const satisfies readonly LogKind[];
 export const PAGE_SIZE = 60;
 
 export async function logPeople(since: string): Promise<LogPerson[]> {
@@ -83,27 +90,45 @@ export async function logDays(days = 14): Promise<LogDay[]> {
   return (data as LogDay[]).map((d) => ({ ...d, day: String(d.day).slice(0, 10) }));
 }
 
-/** The log, newest first: `PAGE_SIZE` rows from before `before`, of one kind or person if asked. */
-export async function logEntries(f: { kind?: EventKind; person?: string; before?: string }): Promise<{ entries: LogEntry[]; more: boolean }> {
+type Row = { id: number; at: string; user_id: string; kind: EventKind; what: EventWhat | null; job: string | null; prompt: string | null; detail: Record<string, unknown> };
+
+/** The log's lines for logEntries, and where the next lot starts if there are more. */
+async function logRows({ kind, person, before }: { kind?: LogKind; person?: string; before?: string }): Promise<{ page: Row[]; next: string | null }> {
   const db = await supabase();
-  let q = db.from("playground_events").select("id, at, user_id, kind, what, job, prompt, detail").order("at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE + 1);
-  if (f.kind) q = q.eq("kind", f.kind);
-  if (f.person) q = q.eq("user_id", f.person);
-  if (f.before) q = q.lt("at", f.before);
-  const { data, error } = await q;
+  let q = db.from("playground_events").select("id, at, user_id, kind, what, job, prompt, detail").order("at", { ascending: false }).order("id", { ascending: false });
+  if (kind === "liked" || kind === "disliked") {
+    // in the order they were rated
+    const { jobs, next } = await ratedJobs({ good: kind === "liked", person, before }, PAGE_SIZE);
+    if (!jobs.length) return { page: [], next };
+    const { data, error } = await q.eq("kind", "made").in("job", jobs);
+    if (error) throw error;
+    return { page: (data as Row[]).sort((a, b) => jobs.indexOf(a.job!) - jobs.indexOf(b.job!)), next };
+  }
+  if (kind) q = q.eq("kind", kind);
+  if (person) q = q.eq("user_id", person);
+  if (before) q = q.lt("at", before);
+  const { data, error } = await q.limit(PAGE_SIZE + 1);
   if (error) throw error;
-  const rows = (data ?? []) as { id: number; at: string; user_id: string; kind: EventKind; what: EventWhat | null; job: string | null; prompt: string | null; detail: Record<string, unknown> }[];
-  const more = rows.length > PAGE_SIZE;
+  const rows = data as Row[];
   const page = rows.slice(0, PAGE_SIZE);
+  return { page, next: rows.length > PAGE_SIZE ? page.at(-1)!.at : null };
+}
+
+/** The log, newest first (or most recently rated first): `PAGE_SIZE` rows from before `before`, of one kind
+ *  or person if asked, and where the next lot starts if there are more. */
+export async function logEntries(f: { kind?: LogKind; person?: string; before?: string }): Promise<{ entries: LogEntry[]; next: string | null }> {
+  const db = await supabase();
+  const { page, next } = await logRows(f);
 
   // when each job started and what was asked for, and what it made, if it's still there
   const jobs = [...new Set(page.map((r) => r.job).filter((j): j is string => !!j))];
-  const [starts, items] = jobs.length
+  const [starts, items, ratings] = jobs.length
     ? await Promise.all([
         db.from("playground_events").select("job, at, prompt, what").eq("kind", "started").in("job", jobs),
         db.rpc("playground_admin_items", { jobs }),
+        ratingsOf(page.flatMap((r) => (r.kind === "made" && r.job ? [r.job] : []))),
       ])
-    : [{ data: [], error: null }, { data: [], error: null }];
+    : [{ data: [], error: null }, { data: [], error: null }, new Map<string, Rating>()];
   if (starts.error) throw starts.error;
   if (items.error) throw items.error;
   const startOf = new Map((starts.data as { job: string; at: string; prompt: string | null; what: EventWhat | null }[]).map((s) => [s.job, s]));
@@ -115,7 +140,7 @@ export async function logEntries(f: { kind?: EventKind; person?: string; before?
   );
 
   return {
-    more,
+    next,
     entries: page.map((r) => {
       const start = r.job ? startOf.get(r.job) : undefined;
       return {
@@ -129,6 +154,7 @@ export async function logEntries(f: { kind?: EventKind; person?: string; before?
         detail: r.detail ?? {},
         startedAt: r.kind === "started" ? null : (start?.at ?? null),
         item: r.kind === "made" && r.job ? (itemOf.get(r.job) ?? null) : null,
+        rating: r.kind === "made" && r.job ? (ratings.get(r.job) ?? null) : null,
       };
     }),
   };

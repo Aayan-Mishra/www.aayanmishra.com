@@ -7,7 +7,7 @@
 //    (dayBegan in gpu-split.ts), or it's the last 24 hours if that can't be read.
 //  - Starting something books what it may use (COST in gpu-budget.ts). When it finishes, the booking
 //    shrinks to what it used, so a quick picture costs less than it booked. Something whose page was
-//    closed before it finished keeps its whole booking.
+//    closed before it finished keeps its whole booking, unless it's picked up again (./running.ts).
 //  - Only this server books and settles, with the secret key, so nobody can change their own count.
 
 import { allowanceLeft, recount } from "./gpu-budget";
