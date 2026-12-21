@@ -5,6 +5,8 @@
 import { connection } from "next/server";
 import { cache } from "react";
 import { AGREEMENT } from "../playground-policies";
+import type { Icon } from "../profile-icons";
+import { everyonesIcons, iconOf } from "./icons";
 import { supabase, supabaseEnv } from "./supabase";
 
 /** Ways to sign in, in the order the buttons show. A button only shows once its way is turned on in
@@ -32,7 +34,7 @@ export async function signInMethods(): Promise<Provider[]> {
 }
 
 export type Status = "waiting" | "approved" | "declined";
-export type Viewer = { name: string; email: string | null; isAdmin: boolean };
+export type Viewer = { name: string; email: string | null; isAdmin: boolean; icon: Icon };
 
 export type Access =
   /** Supabase isn't set up, or can't be reached: nobody gets in */
@@ -54,6 +56,7 @@ export type Person = {
   status: Status;
   joined_at: string;
   decided_at: string | null;
+  icon: Icon;
 };
 
 /** the database's answer when a table hasn't been made yet */
@@ -96,7 +99,7 @@ export const getAccess = cache(async (): Promise<Access> => {
       console.warn("[playground] the agreements table isn't there yet, so nobody is asked to accept the policies: run supabase/migrations/…_playground_agreements.sql");
     }
     const isAdmin = admin.data === true;
-    const viewer: Viewer = { name: nameOf(email, claims.user_metadata), email, isAdmin };
+    const viewer: Viewer = { name: nameOf(email, claims.user_metadata), email, isAdmin, icon: iconOf(claims.sub, claims.user_metadata) };
     const mine = row.data as Pick<Person, "status" | "note" | "joined_at"> | null;
 
     if (isAdmin || mine?.status === "approved") {
@@ -144,15 +147,17 @@ export async function isAdmin() {
  *  anyone else, and returns just their own row). */
 export async function waitlist() {
   const db = await supabase();
-  const [people, invites] = await Promise.all([
+  const [people, invites, icon] = await Promise.all([
     db.from("playground_access").select("user_id, email, name, note, status, joined_at, decided_at").order("joined_at").limit(2000),
     db.from("playground_invites").select("email, invited_at").order("invited_at", { ascending: false }).limit(500),
+    everyonesIcons(),
   ]);
   if (people.error) throw people.error;
   if (invites.error) throw invites.error;
-  const joined = new Set((people.data as Person[]).map((p) => p.email?.toLowerCase()));
+  const rows = people.data as Omit<Person, "icon">[];
+  const joined = new Set(rows.map((p) => p.email?.toLowerCase()));
   return {
-    people: people.data as Person[],
+    people: rows.map((p): Person => ({ ...p, icon: icon(p.user_id) })),
     // invites nobody has used yet
     invites: (invites.data as { email: string; invited_at: string }[]).filter((i) => !joined.has(i.email)),
   };

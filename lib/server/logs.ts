@@ -6,6 +6,8 @@
 import type { EventKind, EventWhat } from "./events";
 import { fileName, type FileType } from "./library";
 import type { Rating } from "@/lib/playground-ratings";
+import type { Icon } from "@/lib/profile-icons";
+import { everyonesIcons } from "./icons";
 import type { Status } from "./playground-access";
 import { ratedJobs, ratingsOf } from "./ratings";
 import { supabase } from "./supabase";
@@ -17,6 +19,7 @@ export type LogPerson = {
   /** "new": signed in, but hasn't joined the waitlist */
   status: Status | "new";
   isAdmin: boolean;
+  icon: Icon;
   provider: string | null;
   signedUpAt: string;
   lastSignInAt: string | null;
@@ -60,7 +63,7 @@ export const PAGE_SIZE = 60;
 
 export async function logPeople(since: string): Promise<LogPerson[]> {
   const db = await supabase();
-  const { data, error } = await db.rpc("playground_admin_people", { since });
+  const [{ data, error }, icon] = await Promise.all([db.rpc("playground_admin_people", { since }), everyonesIcons()]);
   if (error) throw error;
   return (data as Record<string, unknown>[]).map((r) => ({
     id: r.user_id as string,
@@ -68,6 +71,7 @@ export async function logPeople(since: string): Promise<LogPerson[]> {
     name: (r.name as string) ?? null,
     status: r.status as LogPerson["status"],
     isAdmin: r.is_admin === true,
+    icon: icon(r.user_id as string),
     provider: (r.provider as string) ?? null,
     signedUpAt: r.signed_up_at as string,
     lastSignInAt: (r.last_sign_in_at as string) ?? null,

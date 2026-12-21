@@ -45,6 +45,12 @@ export const POLL_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 80 }];
 // Thumbs up or down on what was made, and the reasons picked, each saved as it's clicked.
 export const RATE_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 60 }];
 
+// Changes to a profile icon, each one a couple of requests to Supabase.
+export const ICON_LIMITS: Rule[] = [
+  { windowMs: MINUTE, max: 10 },
+  { windowMs: HOUR, max: 40 },
+];
+
 // One of Bloom's tickets to make a picture can start it twice in each of two windows the ticket's life
 // spans, at most: enough to try again after a failure, not to replay it on a loop.
 export const TICKET_STARTS: Rule[] = [{ windowMs: 2 * HOUR, max: 2 }];

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { decide, invite, uninvite } from "@/app/playground/actions";
 import type { Person, Status, Viewer as Who } from "@/lib/server/playground-access";
 import { cn } from "@/lib/utils";
+import { ProfileIcon } from "./profile-icon";
 import { Shell, type GpuLeft } from "./shell";
 import { Heading } from "./views";
 
@@ -48,9 +49,7 @@ function Row({ p }: { p: Person }) {
           ];
   return (
     <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-sm font-medium uppercase">
-        {(p.name || p.email || "?").slice(0, 1)}
-      </span>
+      <ProfileIcon icon={p.icon} className="size-9" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
           {p.name || "No name"} <span className="font-normal text-subtle">· {p.email}</span>

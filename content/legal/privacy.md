@@ -26,7 +26,7 @@ Please don't share private details about yourself or anyone else with Bloom: it 
 - the link to your profile picture,
 - an ID for your Google or GitHub account.
 
-If you join the waitlist, it also keeps your answer to "What would you like to make?", whether you've been let in, and the dates you joined and were let in. Signing in sets cookies on the Playground that keep you signed in; they're needed for it to work, and they aren't used for anything else. I can see the names, emails and answers of people on the waitlist, so I can decide who to let in.
+If you join the waitlist, it also keeps your answer to "What would you like to make?", whether you've been let in, and the dates you joined and were let in. Everyone gets a small drawn icon, worked out from the ID of their Playground account; if you change yours, Supabase keeps which one you picked. Signing in sets cookies on the Playground that keep you signed in; they're needed for it to work, and they aren't used for anything else. I can see the names, emails and answers of people on the waitlist, so I can decide who to let in.
 
 **When you're let in to Odyssey Playground.** Before you use it, you're asked to confirm that you've read and accepted the [Terms](/terms), this policy and the Playground's [Testing Policy](/testing-policy). Supabase keeps a note of which version of them you accepted and when, as a record that you did.
 

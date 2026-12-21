@@ -12,6 +12,7 @@ import type { LogDay, LogEntry, LogKind, LogPerson } from "@/lib/server/logs";
 import type { Viewer } from "@/lib/server/playground-access";
 import type { RatingCounts } from "@/lib/server/ratings";
 import { cn } from "@/lib/utils";
+import { ProfileIcon } from "./profile-icon";
 import { Shell, type GpuLeft } from "./shell";
 import { Heading } from "./views";
 
@@ -260,11 +261,16 @@ function People({ people, filters }: { people: LogPerson[]; filters: Filters }) 
           {people.map((p) => (
             <tr key={p.id} className={cn("border-t border-border", filters.person === p.id && "bg-muted/60")}>
               <td className={cell}>
-                <p className="font-medium">{nameOf(p)}</p>
-                <p className="text-xs text-subtle">
-                  {p.email}
-                  {p.provider && ` · ${p.provider === "github" ? "GitHub" : p.provider === "google" ? "Google" : p.provider}`}
-                </p>
+                <div className="flex gap-2.5">
+                  <ProfileIcon icon={p.icon} className="mt-0.5 size-8" />
+                  <div>
+                    <p className="font-medium">{nameOf(p)}</p>
+                    <p className="text-xs text-subtle">
+                      {p.email}
+                      {p.provider && ` · ${p.provider === "github" ? "GitHub" : p.provider === "google" ? "Google" : p.provider}`}
+                    </p>
+                  </div>
+                </div>
               </td>
               <td className={cn(cell, "text-muted-foreground")}>{p.isAdmin ? "Admin" : STATUS[p.status]}</td>
               <td className={cell}>
@@ -361,7 +367,8 @@ function Entry({ e, person }: { e: LogEntry; person: LogPerson | undefined }) {
       </div>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <Link href={href({ person: e.person })} className="font-medium underline-offset-2 hover:underline">
+          <Link href={href({ person: e.person })} className="flex items-center gap-1.5 font-medium underline-offset-2 hover:underline">
+            {person && <ProfileIcon icon={person.icon} className="size-5" />}
             {nameOf(person)}
           </Link>
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", KIND[e.kind].tone)}>{KIND[e.kind].label}</span>

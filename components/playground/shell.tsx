@@ -1,21 +1,24 @@
 "use client";
 
 // The frame every signed-in Playground page sits in: the sidebar (search, the pages, the waitlist and the
-// logs for admins, today's GPU time, your account), or on a phone a header and a row of pages, around the
+// logs for admins, today's GPU time, your account and its icon), or on a phone a header and a row of pages, around the
 // page. In the Studio (./studio.tsx) the pages switch in place; elsewhere, like the waitlist, they're links
 // back.
 
 import Link from "next/link";
-import { ArrowLeft, ChartColumn, Clock, Compass, Folder, Library as LibraryIcon, LogOut, PenLine, ScrollText, Search, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowLeft, ChartColumn, Clock, Compass, Folder, Library as LibraryIcon, LogOut, PenLine, ScrollText, Search, Smile, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/playground/actions";
 import { ThemeToggle } from "@/components/ui/primitives";
 import type { Viewer as Person } from "@/lib/server/playground-access";
 import type { GpuLeft } from "@/lib/server/playground-gpu";
 import { cn } from "@/lib/utils";
+import { IconEditor } from "./icon-editor";
 import { PlaygroundLogo } from "./logo";
 
 import type { Page } from "./pages";
+import { ProfileIcon } from "./profile-icon";
+import { Menu, MenuItem } from "./ui";
 
 export type { Page };
 
@@ -221,6 +224,8 @@ export function Shell({
   floating?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const [icon, setIcon] = useState(viewer.icon);
+  const [changingIcon, setChangingIcon] = useState(false);
   const pages = PAGES.filter((p) => projects || p.id !== "projects");
   const search = (
     <>
@@ -284,9 +289,15 @@ export function Shell({
         <div className="space-y-2 p-2">
           {gpu && <GpuTime gpu={gpu} />}
           <div className="flex items-center gap-2.5 px-2 py-1.5">
-            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium uppercase">
-              {viewer.name.slice(0, 1)}
-            </span>
+            <button
+              type="button"
+              aria-label="Change your icon"
+              title="Change your icon"
+              onClick={() => setChangingIcon(true)}
+              className="shrink-0 rounded-full ring-border-strong transition-shadow hover:ring-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <ProfileIcon icon={icon} className="size-8" />
+            </button>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{viewer.name}</span>
               {viewer.email && <span className="block truncate text-[11px] text-subtle">{viewer.email}</span>}
@@ -330,7 +341,27 @@ export function Shell({
             </span>
           )}
           <ThemeToggle className={cn("size-8", !gpu && "ml-auto")} />
-          <SignOutButton className="size-8" />
+          <Menu label="Your account" side="down" align="right" className="flex size-8 justify-center border-0 p-0" button={<ProfileIcon icon={icon} className="size-7" />}>
+            {(close) => (
+              <>
+                <div className="px-3 pt-2 pb-2.5">
+                  <p className="truncate text-sm font-medium">{viewer.name}</p>
+                  {viewer.email && <p className="max-w-60 truncate text-xs text-subtle">{viewer.email}</p>}
+                </div>
+                <MenuItem
+                  title="Change your icon"
+                  icon={<Smile className="size-4" />}
+                  onClick={() => {
+                    close();
+                    setChangingIcon(true);
+                  }}
+                />
+                <form action={signOut}>
+                  <MenuItem submit title="Sign out" icon={<LogOut className="size-4" />} />
+                </form>
+              </>
+            )}
+          </Menu>
         </header>
         <nav ref={row} aria-label="Playground" className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] md:hidden">
           {pages.map(({ id, label }) => (
@@ -357,6 +388,8 @@ export function Shell({
           </div>
         )}
       </div>
+
+      <IconEditor icon={icon} open={changingIcon} onOpenChange={setChangingIcon} onSaved={setIcon} />
     </div>
   );
 }

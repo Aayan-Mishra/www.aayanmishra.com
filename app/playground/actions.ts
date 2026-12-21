@@ -1,14 +1,15 @@
 "use server";
 
 // What the Playground's forms do: join the waitlist, sign out, accept the policies, delete something from
-// your Library or say how it came out, save and delete your projects, take a reference out of one, and
-// (admins) let people in.
+// your Library or say how it came out, change your icon, save and delete your projects, take a reference out
+// of one, and (admins) let people in.
 // Each one checks who's asking itself, and the database checks again: neither relies on the page.
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { logEvent } from "@/lib/server/events";
-import { RATE_LIMITS } from "@/lib/server/guard";
+import { ICON_LIMITS, RATE_LIMITS } from "@/lib/server/guard";
+import { keepIcon } from "@/lib/server/icons";
 import { deleteMine, forgetLibrary } from "@/lib/server/library";
 import { getAccess, isAdmin } from "@/lib/server/playground-access";
 import { dropProject, dropReference, forgetProjects, keepProject } from "@/lib/server/projects";
@@ -18,6 +19,7 @@ import { supabase, supabaseEnv } from "@/lib/server/supabase";
 import { AGREEMENT, POLICIES } from "@/lib/playground-policies";
 import { tidyProject, type ProjectDraft } from "@/lib/playground-projects";
 import { tidyRating, type Rating } from "@/lib/playground-ratings";
+import { readIcon } from "@/lib/profile-icons";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DECISIONS = new Set(["waiting", "approved", "declined"]);
@@ -106,6 +108,21 @@ export async function rateItem(id: string, value: Rating | null): Promise<{ ok: 
     return { ok: await rate(id, rating) };
   } catch (e) {
     console.error("[playground] rate:", (e as { message?: string })?.message ?? e);
+    return { ok: false };
+  }
+}
+
+/** Changes the signed-in person's profile icon to this one, written as in lib/profile-icons.ts. */
+export async function saveIcon(value: string): Promise<{ ok: boolean }> {
+  const icon = readIcon(value);
+  if (!icon) return { ok: false };
+  const access = await getAccess();
+  if (access.state !== "in" || !access.agreed || !(await limit("pg-icon", access.userId, ICON_LIMITS))) return { ok: false };
+  try {
+    await keepIcon(icon);
+    return { ok: true };
+  } catch (e) {
+    console.error("[playground] icon:", (e as { message?: string })?.message ?? e);
     return { ok: false };
   }
 }

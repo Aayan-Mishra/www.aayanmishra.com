@@ -62,16 +62,19 @@ export function MenuItem({
   icon,
   title,
   note,
+  submit,
 }: {
   active?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
   icon?: React.ReactNode;
   title: string;
   note?: string;
+  /** it sends the form it's in */
+  submit?: boolean;
 }) {
   return (
     <button
-      type="button"
+      type={submit ? "submit" : "button"}
       onClick={onClick}
       className={cn(
         "flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors",
