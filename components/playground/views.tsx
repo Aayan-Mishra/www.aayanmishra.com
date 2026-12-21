@@ -5,8 +5,9 @@
 // Odyssey Pro gets things right, from the first benchmark).
 
 import Link from "next/link";
-import { ArrowUpRight, Check, Download, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Clapperboard, Download, Maximize2, Play, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { Project } from "@/lib/playground-projects";
 import type { LibraryItem } from "@/lib/server/library";
 import { cn } from "@/lib/utils";
 import { BENCH, PROOF, byId, type Item } from "./data";
@@ -92,8 +93,10 @@ const clock = (ms: number) => {
 /** A video that can still be redrawn at 2K (2560×1440). */
 export const canTwoK = (item: LibraryItem) => item.kind === "video" && item.width > 0 && item.width < 2560;
 
-function itemTags(item: LibraryItem) {
+function itemTags(item: LibraryItem, projects?: Project[]) {
+  const project = projects?.find((p) => p.id === item.project);
   return [
+    ...(project ? [project.name] : []),
     item.kind === "video" ? "video" : "image",
     ...(item.width && item.height ? [`${item.width}×${item.height}`] : []),
     ...(item.kind === "video" && item.seconds ? [`${Math.round(item.seconds)} s · with sound`] : []),
@@ -127,6 +130,7 @@ function progress(stage: Stage, inStage: number, video: boolean) {
   const ease = (from: number, to: number, typicalMs: number) => from + (to - from) * (1 - Math.exp(-inStage / typicalMs));
   switch (stage) {
     case "starting":
+    case "waking":
     case "waiting":
       return ease(0.02, 0.08, 20_000);
     case "making":
@@ -151,17 +155,19 @@ function Making({ make }: { make: Extract<Make, { phase: "making" }> }) {
   if (step.stage !== make.stage) setStep({ stage: make.stage, at: now });
 
   const video = make.madeKind === "video" || make.kind === "video";
-  const steps = make.from ? ["In line", "Redrawing at 2K"] : video ? ["In line", "Setting up", "Filming"] : ["In line", "Drawing"];
-  const at = make.stage === "starting" || make.stage === "waiting" ? 0 : make.stage === "filming" ? 2 : 1;
+  const first = make.stage === "waking" ? "Waking up" : "In line";
+  const steps = make.from ? [first, "Redrawing at 2K"] : video ? [first, "Setting up", "Filming"] : [first, "Drawing"];
+  const at = make.stage === "starting" || make.stage === "waking" || make.stage === "waiting" ? 0 : make.stage === "filming" ? 2 : 1;
   const headline = {
     starting: "Starting",
+    waking: "Waking up Odyssey Pro",
     waiting: "In line for a GPU",
     making: video ? "Setting up the shot" : make.kind === "auto" && !make.madeKind ? "Getting started" : "Drawing your picture",
     filming: "Filming your video",
     upscaling: "Redrawing it at 2K",
   }[make.stage];
   const done = progress(make.stage, now - step.at, video);
-  const typical = make.from ? "2K can take 15 min or more" : video ? "about 5 min" : make.kind === "image" ? "about 1½ min" : "1½ to 5 min";
+  const typical = make.stage === "waking" ? "it was asleep: a minute or two extra" : make.from ? "2K can take 15 min or more" : video ? "about 5 min" : make.kind === "image" ? "about 1½ min" : "1½ to 5 min";
 
   return (
     <div className={cn("relative isolate flex w-full flex-col items-center justify-center overflow-hidden bg-foreground/[0.035]", SHAPE[make.aspect])}>
@@ -220,17 +226,22 @@ function Entry({ request, when, tags, children, actions }: { request: string; wh
 
 export function Create({
   makes,
+  projects,
   onRetry,
   onOpen,
   onDelete,
   onTwoK,
+  onVideo,
 }: {
   makes: Make[];
+  projects?: Project[];
   onRetry: (key: string) => void;
   onOpen: (item: LibraryItem) => void;
   onDelete: (item: LibraryItem) => void;
   /** redraws a video at 2K; missing while 2K is switched off */
   onTwoK?: (item: LibraryItem) => void;
+  /** starts a video from a picture */
+  onVideo?: (item: LibraryItem) => void;
 }) {
   const busy = makes.some((m) => m.phase === "making");
   return (
@@ -248,10 +259,12 @@ export function Create({
         <div className="space-y-12">
           {makes.map((m) => {
             const when = ago(m.started);
-            const kindTag = m.from ? "2K video" : m.kind === "auto" ? "image or video" : m.kind;
+            const kindTag = m.from ? "2K video" : m.picture ? "video from a picture" : m.kind === "auto" ? "image or video" : m.kind;
+            const project = projects?.find((p) => p.id === m.project)?.name;
+            const inProject = project ? [project] : [];
             if (m.phase === "making")
               return (
-                <Entry key={m.key} request={m.prompt} when={when} tags={[m.from ? kindTag : (m.madeKind ?? kindTag), ...(m.aspect === "auto" || m.from ? [] : [m.aspect])]}>
+                <Entry key={m.key} request={m.prompt} when={when} tags={[...inProject, m.from || m.picture ? kindTag : (m.madeKind ?? kindTag), ...(m.aspect === "auto" || m.from ? [] : [m.aspect])]}>
                   <Making make={m} />
                 </Entry>
               );
@@ -261,7 +274,7 @@ export function Create({
                   key={m.key}
                   request={m.prompt}
                   when={when}
-                  tags={[kindTag]}
+                  tags={[...inProject, kindTag]}
                   actions={
                     m.retry ? (
                       <Action icon={<RotateCcw className="size-3.5" />} onClick={() => onRetry(m.key)}>
@@ -279,7 +292,7 @@ export function Create({
                 key={m.key}
                 request={m.prompt}
                 when={when}
-                tags={itemTags(item)}
+                tags={itemTags(item, projects)}
                 actions={
                   <>
                     <Action primary icon={<Download className="size-3.5" />} href={item.download}>
@@ -288,6 +301,11 @@ export function Create({
                     {onTwoK && canTwoK(item) && (
                       <Action icon={<Sparkles className="size-3.5" />} onClick={() => onTwoK(item)}>
                         Make it 2K
+                      </Action>
+                    )}
+                    {onVideo && item.kind === "image" && (
+                      <Action icon={<Clapperboard className="size-3.5" />} onClick={() => onVideo(item)}>
+                        Make a video from this
                       </Action>
                     )}
                     <Action label="Open" icon={<Maximize2 className="size-3.5" />} onClick={() => onOpen(item)} />
@@ -314,7 +332,7 @@ const FILTERS = [
   { id: "video", label: "Videos" },
 ] as const;
 
-function LibraryTile({ item, onOpen }: { item: LibraryItem; onOpen: () => void }) {
+export function LibraryTile({ item, onOpen }: { item: LibraryItem; onOpen: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const video = item.kind === "video";
   return (
@@ -352,24 +370,45 @@ function LibraryTile({ item, onOpen }: { item: LibraryItem; onOpen: () => void }
 
 export function Library({
   items,
+  projects,
   used,
   limit,
   onOpen,
 }: {
   items: LibraryItem[] | null;
+  projects?: Project[];
   used: number;
   limit: number;
   onOpen: (item: LibraryItem) => void;
 }) {
   const [show, setShow] = useState<(typeof FILTERS)[number]["id"]>("all");
-  const shown = (items ?? []).filter((i) => show === "all" || i.kind === show);
+  const [inProject, setInProject] = useState("all");
+  // the projects something here was made in
+  const some = (projects ?? []).filter((p) => items?.some((i) => i.project === p.id));
+  const project = some.some((p) => p.id === inProject) ? inProject : "all";
+  const shown = (items ?? []).filter((i) => (show === "all" || i.kind === show) && (project === "all" || i.project === project));
   return (
     <div>
       <Heading
         title="Library"
         note={items ? `Everything you've made. Only you can see it. ${megabytes(used)} of ${megabytes(limit)} used.` : undefined}
         right={
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {some.length > 0 && (
+              <select
+                aria-label="Project"
+                value={project}
+                onChange={(e) => setInProject(e.target.value)}
+                className="h-8 max-w-44 cursor-pointer truncate rounded-full border-r-12 border-transparent bg-muted pl-3.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              >
+                <option value="all">All projects</option>
+                {some.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -404,14 +443,18 @@ export function Library({
 /** One thing from the Library, big, with what it was and what you can do with it. */
 export function Viewer({
   item,
+  projects,
   onClose,
   onDelete,
   onTwoK,
+  onVideo,
 }: {
   item: LibraryItem;
+  projects?: Project[];
   onClose: () => void;
   onDelete: (item: LibraryItem) => void;
   onTwoK?: (item: LibraryItem) => void;
+  onVideo?: (item: LibraryItem) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -439,14 +482,19 @@ export function Viewer({
       <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-6">
         <p className="text-[15px] leading-6">{item.prompt}</p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Tags tags={[...itemTags(item), ago(item.madeAt)]} />
-          <div className="ml-auto flex gap-2 pt-1.5">
+          <Tags tags={[...itemTags(item, projects), ago(item.madeAt)]} />
+          <div className="ml-auto flex flex-wrap gap-2 pt-1.5">
             <Action primary icon={<Download className="size-3.5" />} href={item.download}>
               Download
             </Action>
             {onTwoK && canTwoK(item) && (
               <Action icon={<Sparkles className="size-3.5" />} onClick={() => onTwoK(item)}>
                 Make it 2K
+              </Action>
+            )}
+            {onVideo && item.kind === "image" && (
+              <Action icon={<Clapperboard className="size-3.5" />} onClick={() => onVideo(item)}>
+                Make a video from this
               </Action>
             )}
             <Action icon={<Trash2 className="size-3.5" />} onClick={() => onDelete(item)}>

@@ -1,47 +1,21 @@
-// POST /api/odyssey: makes what Bloom's generate_image step asked for, in the mode the visitor picked
-// in the card (components/chat/image-store.ts). Each request is one step, inside Vercel Hobby's 60 seconds:
-//   { action: "xl", request, ticket }   OdysseyXL makes the image (a few seconds)   -> { made } | { error, retry }
-//   { action: "pro", request, ticket }  queues an Odyssey Pro job                   -> { job, ticket } | { error, retry }
-//   { action: "poll", job, ticket }     where that job is                            -> ProStatus
-//   { action: "pro", request, ticket, quality: true }  Odyssey Pro (quality): the video, as "pro", and then
-//   { action: "upscale", file, prompt, ticket }  passes the finished clip to the 2K upscaler -> { job, ticket } | { error, retry }
-//   { action: "upscale-poll", job, ticket }      where the upscale is                       -> UpscaleStatus
-// The tickets (lib/server/tickets.ts) keep it to prompts Bloom wrote and jobs this route started. Each
-// ticket can only start something a few times, a finished job is handed over a few times at most, and
-// every limit is shared by all the server's instances (lib/server/rate-limit.ts).
+// POST /api/odyssey: makes the picture Bloom's generate_image step asked for, with OdysseyXL, for the card in
+// the chat (components/chat/image-store.ts):
+//   { action: "xl", request, ticket }   -> { made } | { error, retry }
+// The ticket (lib/server/tickets.ts) keeps it to prompts Bloom wrote, and each one can only be used a few
+// times. Every limit is shared by all the server's instances (lib/server/rate-limit.ts).
+//
+// It's public, so it must never reach Odyssey Pro: that's only for people let in to Odyssey Playground, through
+// app/playground/make/route.ts, which checks who's asking.
 
 import { backIn, COST, started, visitorsMay } from "@/lib/server/gpu-budget";
-import {
-  DONE_HANDOVERS,
-  IMAGE_LIMITS,
-  POLL_LIMITS,
-  PRO_LIMITS,
-  QUALITY_LIMITS,
-  TICKET_STARTS,
-  UPSCALE_LIMITS,
-} from "@/lib/server/guard";
-import { hitsSoFar, limit } from "@/lib/server/rate-limit";
-import {
-  failed,
-  makeXL,
-  proReady,
-  proStatus,
-  qualityReady,
-  signedJob,
-  signedRequest,
-  signedUpscale,
-  signedUpscaleJob,
-  startPro,
-  startUpscale,
-  upscaleStatus,
-  xlReady,
-} from "@/lib/server/odyssey";
+import { IMAGE_LIMITS, TICKET_STARTS } from "@/lib/server/guard";
+import { limit } from "@/lib/server/rate-limit";
+import { failed, makeXL, signedRequest, xlReady } from "@/lib/server/odyssey";
 import { sameOrigin, visitorOf } from "@/lib/server/request";
-import { ODYSSEY_PRO, ODYSSEY_UPSCALE } from "@/lib/ai-config";
 
 export const maxDuration = 60;
 
-/** a request, its ticket and a job id, or a clip's path and its prompt: never more than a few KB */
+/** a request and its ticket: never more than a few KB */
 const MAX_BODY_CHARS = 16_000;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -57,77 +31,20 @@ export async function POST(req: Request) {
   } catch {
     return json({ error: "Bad request." }, 400);
   }
-  const visitor = visitorOf(req);
+  // a page opened before Odyssey Pro left the chat may still ask for it, or check on something it was making
+  if (body.action !== "xl")
+    return json({ status: "error", ...failed("bad_request", "Bloom only makes pictures with OdysseyXL now. Odyssey Pro is in Odyssey Playground.") }, 400);
 
-  switch (body.action) {
-    case "xl":
-    case "pro": {
-      const request = signedRequest(body.request, body.ticket);
-      if (!request) return json(failed("expired"), 403);
-      if (body.action === "xl") {
-        if (!xlReady() || request.kind === "video") return json(failed("not_connected"));
-        if (!(await visitorsMay(COST.xl))) {
-          const back = await backIn();
-          return json(failed("resting", `OdysseyXL has used today's GPU time. It's back ${back}.`, back));
-        }
-        if (!(await limit("xl", visitor, IMAGE_LIMITS))) return json(failed("limited"), 429);
-        if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
-        const made = await makeXL(request, req.signal);
-        if ("made" in made) started(COST.xl);
-        return json(made);
-      }
-      if (!proReady()) return json(failed("not_connected"));
-      // quality: a landscape video, then its 2K upscale, so there must be room for both
-      const quality = body.quality === true;
-      if (quality && (!qualityReady() || request.kind !== "video" || (request.aspect && request.aspect !== "landscape")))
-        return json(failed("bad_request"), 400);
-      // Odyssey Pro decides "either" itself, so count it as the dearer video
-      const cost = request.kind === "image" ? COST.proImage : COST.proVideo;
-      if (!(await visitorsMay(quality ? cost + COST.upscale : cost))) {
-        const back = await backIn();
-        return json(failed("resting", `Odyssey Pro has used today's GPU time. It's back ${back}.`, back));
-      }
-      if (!(await limit(quality ? "quality" : "pro", visitor, quality ? QUALITY_LIMITS : PRO_LIMITS))) return json(failed("limited"), 429);
-      if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
-      const job = await startPro(quality ? { ...request, aspect: "landscape" } : request, req.signal, quality);
-      if ("job" in job) started(cost);
-      return json(job);
-    }
-    case "poll": {
-      const signed = signedJob(body.job, body.ticket);
-      if (!signed) return json({ status: "error", ...failed("expired") }, 403);
-      if (!(await limit("poll", visitor, POLL_LIMITS))) return json({ status: "unreachable" }, 429);
-      if ((await hitsSoFar("done", signed.job, ODYSSEY_PRO.jobTtlMs)) >= DONE_HANDOVERS) return json({ status: "error", ...failed("expired") }, 403);
-      const out = await proStatus(signed.job, req.signal, signed.quality);
-      if (out.status === "done") {
-        await limit("done", signed.job, [{ windowMs: ODYSSEY_PRO.jobTtlMs, max: DONE_HANDOVERS }]);
-        // only the Playground counts GPU time for each person
-        delete out.made.gpuSeconds;
-      }
-      return json(out);
-    }
-    case "upscale": {
-      const clip = signedUpscale(body.file, body.prompt, body.ticket);
-      if (!clip) return json(failed("expired"), 403);
-      if (!qualityReady()) return json(failed("not_connected"));
-      if (!(await visitorsMay(COST.upscale))) {
-        const back = await backIn();
-        return json(failed("resting", `The 2K upscaler has used today's GPU time. It's back ${back}.`, back));
-      }
-      if (!(await limit("upscale", visitor, UPSCALE_LIMITS))) return json(failed("limited"), 429);
-      if (!(await limit("upscale-ticket", String(body.ticket), [{ windowMs: ODYSSEY_UPSCALE.ticketTtlMs, max: 2 }])))
-        return json(failed("expired"), 403);
-      const job = await startUpscale(clip.file, clip.prompt, req.signal);
-      if ("job" in job) started(COST.upscale);
-      return json(job);
-    }
-    case "upscale-poll": {
-      const job = signedUpscaleJob(body.job, body.ticket);
-      if (!job) return json({ status: "error", ...failed("expired") }, 403);
-      if (!(await limit("poll", visitor, POLL_LIMITS))) return json({ status: "unreachable" }, 429);
-      return json(await upscaleStatus(job, req.signal));
-    }
-    default:
-      return json({ error: "Bad request." }, 400);
+  const request = signedRequest(body.request, body.ticket);
+  if (!request) return json(failed("expired"), 403);
+  if (!xlReady() || request.kind === "video") return json(failed("not_connected"));
+  if (!(await visitorsMay(COST.xl))) {
+    const back = await backIn();
+    return json(failed("resting", `OdysseyXL has used today's GPU time. It's back ${back}.`, back));
   }
+  if (!(await limit("xl", visitorOf(req), IMAGE_LIMITS))) return json(failed("limited"), 429);
+  if (!(await limit("ticket", String(body.ticket), TICKET_STARTS))) return json(failed("expired"), 403);
+  const made = await makeXL(request, req.signal);
+  if ("made" in made) started(COST.xl);
+  return json(made);
 }

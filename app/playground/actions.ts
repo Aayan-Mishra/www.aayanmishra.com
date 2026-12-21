@@ -1,7 +1,7 @@
 "use server";
 
 // What the Playground's forms do: join the waitlist, sign out, accept the policies, delete something from
-// your Library, and (admins) let people in.
+// your Library, save and delete your projects, and (admins) let people in.
 // Each one checks who's asking itself, and the database checks again: neither relies on the page.
 
 import { revalidatePath } from "next/cache";
@@ -9,8 +9,10 @@ import { redirect } from "next/navigation";
 import { logEvent } from "@/lib/server/events";
 import { deleteMine, forgetLibrary } from "@/lib/server/library";
 import { getAccess, isAdmin } from "@/lib/server/playground-access";
+import { dropProject, forgetProjects, keepProject } from "@/lib/server/projects";
 import { supabase, supabaseEnv } from "@/lib/server/supabase";
 import { AGREEMENT, POLICIES } from "@/lib/playground-policies";
+import { tidyProject, type Project } from "@/lib/playground-projects";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DECISIONS = new Set(["waiting", "approved", "declined"]);
@@ -66,7 +68,7 @@ export async function decide(form: FormData) {
   // their access has ended, so what they made goes too (the Privacy Policy says so)
   if (decision === "declined") {
     try {
-      await forgetLibrary(person);
+      await Promise.all([forgetLibrary(person), forgetProjects(person)]);
     } catch (e) {
       console.error("[playground] forget:", e instanceof Error ? e.message : e);
     }
@@ -85,6 +87,31 @@ export async function deleteItem(id: string): Promise<{ ok: boolean }> {
     return { ok: !!job };
   } catch (e) {
     console.error("[playground] delete:", e instanceof Error ? e.message : e);
+    return { ok: false };
+  }
+}
+
+/** Makes a project, or changes one of your own (`id`), and returns it as it was saved. */
+export async function saveProject(id: string | null, value: unknown): Promise<{ project: Project } | { error: string }> {
+  if (id !== null && (typeof id !== "string" || !UUID.test(id))) return { error: "That project couldn't be found." };
+  const tidy = tidyProject(value);
+  if ("error" in tidy) return tidy;
+  const access = await getAccess();
+  if (access.state !== "in") return { error: "Sign in to the Playground again." };
+  if (!access.agreed) return { error: "Accept the Privacy Policy, Terms and Testing Policy first." };
+  const saved = await keepProject(id, tidy.draft);
+  return "error" in saved ? saved : { project: { id: saved.id, ...tidy.draft } };
+}
+
+/** Deletes one of your own projects. What was made in it stays in your Library. */
+export async function deleteProject(id: string): Promise<{ ok: boolean }> {
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false };
+  const access = await getAccess();
+  if (access.state !== "in") return { ok: false };
+  try {
+    return { ok: await dropProject(id) };
+  } catch (e) {
+    console.error("[playground] delete project:", (e as { message?: string })?.message ?? e);
     return { ok: false };
   }
 }

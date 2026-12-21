@@ -110,11 +110,20 @@ class Server:
         self.log.close()
 
 
-def plan(rt: Runtime, request: str, want: str, aspect: str, budget: float) -> str:
-    """Qwen4's plan for a request, as JSON text (agent.parse_plan reads it)."""
-    user = f"Request: {request}\nWanted: {want}\nShape: {aspect or 'your choice'}"
-    with Server(rt, budget, "plan") as qwen:
-        return qwen.ask(prompts.PLANNER, user, prompts.PLAN_SCHEMA, max_tokens=1400, sampling=PLAN_SAMPLING)
+def plan(rt: Runtime, request: str, want: str, aspect: str, budget: float, project: dict | None = None,
+         picture: Image.Image | None = None) -> str:
+    """Qwen4's plan for a request, as JSON text (agent.parse_plan reads it). With `project`, it keeps to
+    that project's characters, setting and look; with `picture`, it's a video that starts from it."""
+    system = "\n\n".join([prompts.PLANNER, *([prompts.PROJECT_RULES] if project else []),
+                          *([prompts.START_RULES] if picture is not None else [])])
+    text = f"Request: {request}\nWanted: {want}\nShape: {aspect or 'your choice'}"
+    if project:
+        text += f"\n\n{prompts.project_text(project)}"
+    user: str | list = text
+    if picture is not None:
+        user = [{"type": "image_url", "image_url": {"url": data_url(picture)}}, {"type": "text", "text": text}]
+    with Server(rt, budget, "plan", vision=picture is not None) as qwen:
+        return qwen.ask(system, user, prompts.PLAN_SCHEMA, max_tokens=1600 if project else 1400, sampling=PLAN_SAMPLING)
 
 
 def check(rt: Runtime, image: Image.Image, items: list[str], prompt: str, budget: float) -> str:

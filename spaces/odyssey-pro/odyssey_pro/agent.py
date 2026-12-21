@@ -11,6 +11,10 @@
    picture passes more checks is kept (the first one, on a tie). One fix at most, to save GPU time.
 5. For a video, H3 then films the clip starting from the kept picture.
 
+A request can belong to a project: characters, a setting and a look that the plan writes into every
+prompt, and checks for, so they stay the same from one thing to the next. And a video can start from a
+picture made earlier, which skips steps 2 to 4: Qwen4 looks at the picture to plan what happens next.
+
 `run` yields where it's got to as it goes, and ends with the result. The steps that need a GPU come in
 as `Steps`, so the same loop runs on ZeroGPU (app.py) or anywhere else.
 """
@@ -33,7 +37,13 @@ from .errors import Refused
 from .h3 import KEYFRAME_SIZES, PICTURE_SIZES, VIDEO_SIZES
 from .prompts import START_FRAME
 
-MAX_REQUEST_CHARS = 600
+MAX_REQUEST_CHARS = 1200
+# a project, as the website keeps it (lib/playground-projects.ts)
+MAX_NAME_CHARS = 60
+MAX_SETTING_CHARS = 600
+MAX_LOOK_CHARS = 300
+MAX_CHARACTERS = 6
+MAX_CHARACTER_CHARS = 400
 MAX_PROMPT_CHARS = 4000
 MAX_CHECK_CHARS = 160
 MAX_FIXES = 1
@@ -50,7 +60,8 @@ CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 class Steps:
     """The steps that need a GPU, as functions (app.py gives ZeroGPU's versions)."""
 
-    plan: Callable[[str, str, str], str]  # (request, want, aspect) -> the plan, as JSON text
+    # (request, want, aspect), then (project, picture) if there's either -> the plan, as JSON text
+    plan: Callable[..., str]
     draw: Callable[[str, int, int, int], Image.Image]  # (prompt, width, height, seed) -> picture
     check: Callable[[Image.Image, list[str], str], str]  # (picture, checks, prompt) -> the verdict, as JSON text
     film: Callable[[str, int, int, int, str, str | None], None]  # (prompt, width, height, seed, out, start picture)
@@ -135,6 +146,30 @@ def read_request(request) -> str:
     return text
 
 
+def read_project(value) -> dict | None:
+    """A project from its JSON text: {name, setting, look, characters: [{name, description}]}, tidied.
+    None if there isn't one, or nothing in it."""
+    data = read_json(value) if isinstance(value, str) else value
+    if not isinstance(data, dict):
+        return None
+    characters = data.get("characters") if isinstance(data.get("characters"), list) else []
+    characters = [
+        {"name": clean(c.get("name"), MAX_NAME_CHARS), "description": clean(c.get("description"), MAX_CHARACTER_CHARS)}
+        for c in characters[:MAX_CHARACTERS] if isinstance(c, dict)
+    ]
+    project = {
+        "name": clean(data.get("name"), MAX_NAME_CHARS),
+        "setting": clean(data.get("setting"), MAX_SETTING_CHARS),
+        "look": clean(data.get("look"), MAX_LOOK_CHARS),
+        "characters": [c for c in characters if c["name"] and c["description"]],
+    }
+    if not (project["setting"] or project["look"] or project["characters"]):
+        return None
+    if BLOCKED.search(json.dumps(project, ensure_ascii=False)):
+        raise Refused("unsafe_prompt", "Something in this project isn't allowed here.")
+    return project
+
+
 def read_seed(value) -> int:
     try:
         seed = int(value)
@@ -153,7 +188,7 @@ def read_megapixels(value) -> int:
 
 
 def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: int = -1, check: bool = True,
-        megapixels: int = 16) -> Iterator[dict]:
+        megapixels: int = 16, project: dict | str | None = None, picture: Image.Image | None = None) -> Iterator[dict]:
     """Makes what `request` asks for, yielding where it's got to:
 
       {"status": "planning"}
@@ -165,27 +200,37 @@ def run(steps: Steps, request: str, want: str = "auto", aspect: str = "", seed: 
        "seconds", "checks": [{"item", "ok", "note", "fixed"}], "fixed": n}
 
     where ... is {"kind", "aspect", "prompt"}. An image is `megapixels` big (4, 8 or 16); a video's
-    opening frame is always 4 MP. Raises Refused for requests it won't make."""
+    opening frame is always 4 MP. With `picture`, it's a video starting from that, and goes from planning
+    straight to filming. Raises Refused for requests it won't make."""
     started = time.perf_counter()
     request = read_request(request)
     want = choice(want, ("image", "video", "auto"), "auto")
     aspect = choice(aspect, ("square", "portrait", "landscape"), "")
     seed = read_seed(seed)
     megapixels = read_megapixels(megapixels)
+    project = read_project(project)
+    given = picture is not None
+    if given:
+        want = "video"
+        aspect, picture = media.opening_frame(picture, VIDEO_SIZES)
+        if steps.is_unsafe(picture):
+            raise Refused("unsafe_image", "That picture didn't pass the safety check, so it can't be used.")
 
     yield {"status": "planning"}
-    planned = parse_plan(steps.plan(request, want, aspect), want, aspect)
+    extras = (project, picture) if project or given else ()
+    planned = parse_plan(steps.plan(request, want, aspect, *extras), want, aspect)
     video = planned["kind"] == "video"
     shown = {"kind": planned["kind"], "aspect": planned["aspect"], "prompt": planned["prompt"]}
-    items = planned["checks"] if check else []
+    items = planned["checks"] if check and not given else []
 
     # the picture: the image itself, or a video's opening frame
     width, height = (KEYFRAME_SIZES if video else PICTURE_SIZES[megapixels])[planned["aspect"]]
     picture_prompt = planned["keyframe"] if video else planned["prompt"]
-    yield {"status": "drawing", **shown}
-    picture = steps.draw(picture_prompt, width, height, seed)
-    if steps.is_unsafe(picture):
-        raise Refused("unsafe_image", "The image didn't pass the safety check, so it wasn't kept.")
+    if not given:
+        yield {"status": "drawing", **shown}
+        picture = steps.draw(picture_prompt, width, height, seed)
+        if steps.is_unsafe(picture):
+            raise Refused("unsafe_image", "The image didn't pass the safety check, so it wasn't kept.")
 
     verdict, fixed_items = None, set()
     if items:

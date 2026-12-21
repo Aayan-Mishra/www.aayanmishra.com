@@ -33,20 +33,18 @@ export const ODYSSEY = {
   timeoutMs: 55_000,
 } as const;
 
-// Odyssey Pro (alpha), the other mode visitors can pick in the image card (lib/server/odyssey.ts):
+// Odyssey Pro (alpha), only for people let in to Odyssey Playground (app/playground, lib/server/odyssey.ts):
 // Qwen4 plans an image or a short video and MiniMax H3 makes it, in a Hugging Face ZeroGPU Space
 // (spaces/odyssey-pro). ODYSSEY_PRO_SPACE_URL turns it on; it uses HF_TOKEN too. A video takes
-// minutes, so the Space runs each one as a job, and the card checks on it every few seconds.
+// minutes, so the Space runs each one as a job, and the page checks on it every few seconds.
 /** 2K upscaling of Odyssey Pro's videos, on the OdysseyXL Space (spaces/odysseyxl/upscaler.py) */
 export const ODYSSEY_UPSCALE = {
-  /** fetching the clip from the Odyssey Pro Space, then uploading it: about 5 MB each way */
-  fetchTimeoutMs: 20_000,
+  /** uploading the clip: about 5 MB */
   uploadTimeoutMs: 20_000,
   /** starting the job only queues it */
   startTimeoutMs: 15_000,
   pollTimeoutMs: 25_000,
-  /** how long the ticket to upscale a finished clip lasts, and how long a job can be checked on */
-  ticketTtlMs: 30 * 60_000,
+  /** how long a job can be checked on */
   jobTtlMs: 60 * 60_000,
   /** the biggest clip passed on */
   maxBytes: 25 * 2 ** 20,
@@ -54,15 +52,13 @@ export const ODYSSEY_UPSCALE = {
    *  Storage takes files up to 50 MB) */
   keepTimeoutMs: 40_000,
   keepMaxBytes: 48 * 2 ** 20,
-  /** how long a finished 2K clip can be played through the site (the Space keeps it for a day), and the
-   *  most one request for part of it may take */
-  videoTtlMs: 24 * 60 * 60_000,
-  streamTimeoutMs: 55_000,
 } as const;
 
 export const ODYSSEY_PRO = {
   /** starting a job only queues it, unless the Space has to wake up first */
   startTimeoutMs: 25_000,
+  /** sending it the picture a video starts from (under 2 MB) */
+  uploadTimeoutMs: 15_000,
   /** each check on a job: the Space answers from memory */
   pollTimeoutMs: 25_000,
   /** how long a job can be checked on; the Space keeps it for 30 minutes */

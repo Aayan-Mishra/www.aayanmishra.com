@@ -90,4 +90,4 @@ So the next version either needs a much stronger checker or none at all. My plan
 - **Checks that catch things,** with OCR and a detector inside the loop.
 - **A more natural look.** In the run, Odyssey Pro's pictures were accurate but looked like polished stock photos, while H3's cats looked more like a photo someone took on their phone. I've since taught the planner to pick a look for each request: a casual phone photo for everyday scenes, a polished shot for products and food, or the medium you ask for. The pictures above are from that version, and the next run will score it.
 
-More of what it makes is in [Odyssey Pro's gallery](/projects/odyssey-pro). Switch to Bloom and [ask it for something](/).
+More of what it makes is in [Odyssey Pro's gallery](/projects/odyssey-pro). To try it, [join the waitlist for Odyssey Playground](/playground).

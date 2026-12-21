@@ -3,17 +3,20 @@
 // The prompt bar that floats at the bottom of every Playground page. Sending makes it with Odyssey Pro
 // (components/playground/making.ts) and takes you to Create to watch.
 
-import { ArrowUp, Clock, ImageIcon, ImageUpscale, RectangleHorizontal, RectangleVertical, Shapes, Square, Video, Wand } from "lucide-react";
+import { ArrowUp, Check, Clock, Folder, FolderPlus, ImageIcon, ImageUpscale, RectangleHorizontal, RectangleVertical, Shapes, Square, Video, Wand, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PICTURE_MP, PICTURE_PIXELS, type Megapixels } from "@/lib/picture-size";
+import { MAX_PROMPT, type Project } from "@/lib/playground-projects";
+import type { LibraryItem } from "@/lib/server/library";
 import { cn } from "@/lib/utils";
 import { Ruler } from "../ui/ruler";
 import { Menu, MenuItem, chip } from "./ui";
 
 export type Kind = "auto" | "image" | "video";
 export type Aspect = "auto" | "landscape" | "square" | "portrait";
-/** `megapixels` is a picture's size; a video keeps its own */
-export type Settings = { prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels };
+/** `megapixels` is a picture's size; a video keeps its own. `project` is the id of the one it's made in, and
+ *  `picture` one of your pictures, for a video to start from. */
+export type Settings = { prompt: string; kind: Kind; aspect: Aspect; megapixels: Megapixels; project: string | null; picture: LibraryItem | null };
 
 const KINDS: Record<Kind, { title: string; note: string; Icon: typeof Wand }> = {
   auto: { title: "Auto", note: "Odyssey Pro picks an image or a video", Icon: Wand },
@@ -36,6 +39,8 @@ export function Composer({
   onSend,
   closed,
   cost,
+  projects,
+  onNewProject,
   id = "playground-prompt",
 }: {
   s: Settings;
@@ -43,6 +48,9 @@ export function Composer({
   onSend: () => void;
   closed?: string;
   cost?: string;
+  /** your projects, to make it in one; missing while there are none to offer (they aren't set up) */
+  projects?: Project[];
+  onNewProject?: () => void;
   id?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -55,7 +63,9 @@ export function Composer({
   }, [s.prompt]);
   const K = KINDS[s.kind];
   const A = ASPECTS[s.aspect];
-  const ready = !!s.prompt.trim() && !closed;
+  const over = s.prompt.trim().length - MAX_PROMPT;
+  const ready = !!s.prompt.trim() && over <= 0 && !closed;
+  const project = projects?.find((p) => p.id === s.project);
   const send = () => {
     if (ready) onSend();
   };
@@ -68,6 +78,29 @@ export function Composer({
       className="pointer-events-auto mx-auto w-full max-w-3xl rounded-3xl border border-border bg-background/85 p-2.5 shadow-[0_12px_48px_-12px_rgba(0,0,0,0.45)] backdrop-blur-xl"
     >
       {closed && <p className="px-3 pt-1 pb-1.5 text-xs text-amber-700 dark:text-amber-300">{closed}</p>}
+      {over > 0 && (
+        <p role="status" className="px-3 pt-1 pb-1.5 text-xs text-amber-700 dark:text-amber-300">
+          {over === 1 ? "1 character" : `${over.toLocaleString("en-AU")} characters`} too long. Keep it under {MAX_PROMPT.toLocaleString("en-AU")}.
+        </p>
+      )}
+      {s.picture && (
+        <div className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-muted p-1.5 pr-2">
+          <img src={s.picture.src} alt="" className="size-10 shrink-0 rounded-xl object-cover" />
+          <p className="min-w-0 flex-1 text-xs">
+            <span className="block font-medium">Video from this picture</span>
+            <span className="block truncate text-muted-foreground">It opens on it, in the same shape. Say what happens next.</span>
+          </p>
+          <button
+            type="button"
+            aria-label="Don't start from this picture"
+            title="Don't start from this picture"
+            onClick={() => set({ picture: null })}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
       <div className="flex items-end gap-2">
         <label htmlFor={id} className="sr-only">
           Describe an image or video
@@ -85,8 +118,7 @@ export function Composer({
               send();
             }
           }}
-          maxLength={500}
-          placeholder="Describe an image or video…"
+          placeholder={s.picture ? "What happens in the video?" : "Describe an image or video…"}
           className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] leading-5 outline-none placeholder:text-subtle"
         />
         <button
@@ -100,62 +132,110 @@ export function Composer({
         </button>
       </div>
       <div className="relative mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">
-        <Menu
-          label="Image or video"
-          button={
-            <>
-              <K.Icon className="size-3.5" /> {K.title}
-            </>
-          }
-        >
-          {(close) =>
-            (Object.keys(KINDS) as Kind[]).map((k) => {
-              const { title, note, Icon } = KINDS[k];
-              return (
+        {projects && (
+          <Menu
+            label={project ? `Project: ${project.name}` : "Project"}
+            button={
+              <>
+                <Folder className="size-3.5" /> <span className="max-w-36 truncate">{project?.name ?? "No project"}</span>
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                {projects.length > 0 && (
+                  <div className="max-h-64 overflow-y-auto">
+                    {[null, ...projects].map((p) => {
+                      const on = (p?.id ?? null) === (project?.id ?? null);
+                      return (
+                        <MenuItem
+                          key={p?.id ?? "none"}
+                          active={on}
+                          icon={on ? <Check className="size-4" /> : <span className="block size-4" />}
+                          title={p?.name ?? "No project"}
+                          note={p?.characters.map((c) => c.name).join(", ") || undefined}
+                          onClick={() => {
+                            set({ project: p?.id ?? null });
+                            close();
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
                 <MenuItem
-                  key={k}
-                  active={s.kind === k}
-                  icon={<Icon className="size-4" />}
-                  title={title}
-                  note={note}
+                  icon={<FolderPlus className="size-4" />}
+                  title="New project"
+                  note={projects.length ? undefined : "Keep the same characters, setting and look"}
                   onClick={() => {
-                    set({ kind: k });
+                    onNewProject?.();
                     close();
                   }}
                 />
-              );
-            })
-          }
-        </Menu>
-        <Menu
-          label="Shape"
-          button={
-            <>
-              <A.Icon className="size-3.5" /> {A.title}
-            </>
-          }
-        >
-          {(close) =>
-            (Object.keys(ASPECTS) as Aspect[]).map((a) => {
-              const { title, Icon } = ASPECTS[a];
-              return (
-                <MenuItem
-                  key={a}
-                  active={s.aspect === a}
-                  icon={<Icon className="size-4" />}
-                  title={title}
-                  note={a === "auto" ? "Odyssey Pro picks the shape" : undefined}
-                  onClick={() => {
-                    set({ aspect: a });
-                    close();
-                  }}
-                />
-              );
-            })
-          }
-        </Menu>
-        {s.kind !== "video" && <SizeMenu s={s} set={set} />}
-        {s.kind === "video" && (
+              </>
+            )}
+          </Menu>
+        )}
+        {!s.picture && (
+          <>
+            <Menu
+              label="Image or video"
+              button={
+                <>
+                  <K.Icon className="size-3.5" /> {K.title}
+                </>
+              }
+            >
+              {(close) =>
+                (Object.keys(KINDS) as Kind[]).map((k) => {
+                  const { title, note, Icon } = KINDS[k];
+                  return (
+                    <MenuItem
+                      key={k}
+                      active={s.kind === k}
+                      icon={<Icon className="size-4" />}
+                      title={title}
+                      note={note}
+                      onClick={() => {
+                        set({ kind: k });
+                        close();
+                      }}
+                    />
+                  );
+                })
+              }
+            </Menu>
+            <Menu
+              label="Shape"
+              button={
+                <>
+                  <A.Icon className="size-3.5" /> {A.title}
+                </>
+              }
+            >
+              {(close) =>
+                (Object.keys(ASPECTS) as Aspect[]).map((a) => {
+                  const { title, Icon } = ASPECTS[a];
+                  return (
+                    <MenuItem
+                      key={a}
+                      active={s.aspect === a}
+                      icon={<Icon className="size-4" />}
+                      title={title}
+                      note={a === "auto" ? "Odyssey Pro picks the shape" : undefined}
+                      onClick={() => {
+                        set({ aspect: a });
+                        close();
+                      }}
+                    />
+                  );
+                })
+              }
+            </Menu>
+          </>
+        )}
+        {s.kind !== "video" && !s.picture && <SizeMenu s={s} set={set} />}
+        {(s.kind === "video" || s.picture) && (
           <span className={cn(chip, "hover:bg-transparent hover:text-muted-foreground")} title="Videos are 5 seconds, with their own sound">
             5 s · with sound
           </span>

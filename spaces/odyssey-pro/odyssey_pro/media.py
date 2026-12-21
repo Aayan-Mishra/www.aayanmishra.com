@@ -125,6 +125,26 @@ def stamp(image: Image.Image) -> Image.Image:
     return base.convert("RGB")
 
 
+def opening_frame(picture: Image.Image, shapes: dict[str, tuple[int, int]]) -> tuple[str, Image.Image]:
+    """A picture Odyssey Pro made earlier, as a video's opening frame: which of the video `shapes` it's
+    closest to, and the largest part of it in that shape that leaves out the corner with the watermark,
+    since the video gets its own."""
+    picture = picture.convert("RGB")
+    w, h = picture.size
+    shape = "landscape" if w > h * 1.15 else "portrait" if h > w * 1.15 else "square"
+    ratio = shapes[shape][0] / shapes[shape][1]
+    mark, pad, margin = watermark(w, h)
+    # everything above the mark, or everything to the left of it: whichever leaves more
+    above = (w, h - round((pad + mark.height - margin) * 1.1))
+    beside = (w - round((pad + mark.width - margin) * 1.05), h)
+    crops = []
+    for aw, ah in (above, beside):
+        cw, ch = (aw, round(aw / ratio)) if aw / ratio <= ah else (round(ah * ratio), ah)
+        crops.append((cw * ch, cw, ch, (aw - cw) // 2, (ah - ch) // 2))
+    _, cw, ch, x, y = max(crops)
+    return shape, picture.crop((x, y, x + cw, y + ch))
+
+
 def video_mark(width: int, height: int, folder: Path) -> tuple[Path, str]:
     """The animated watermark: the picture, saved to `folder`, and the ffmpeg filter that lays it over
     the clip. It fades in while rising a few pixels over the first second, then breathes gently

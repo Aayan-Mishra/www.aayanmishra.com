@@ -262,6 +262,8 @@ function details(e: LogEntry) {
       break;
     case "started":
       if (typeof d.aspect === "string") parts.push(d.aspect === "auto" ? "Shape: auto" : `Shape: ${d.aspect}`);
+      if (typeof d.from === "string") parts.push("Starts from one of their pictures");
+      if (typeof d.project === "string") parts.push(`In their project “${d.project}”`);
       break;
     case "deleted":
       parts.push("Deleted from their Library");

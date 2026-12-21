@@ -22,6 +22,13 @@ A request runs as a background job, because a video takes minutes: longer than m
        (Qwen4 decides); seed: -1 for a random one; job: 32 hex characters you choose; megapixels: an
        image's size, 4, 8 or 16 (the default; a video ignores it).
        Don't wait for this call's result: ask for it with `result`.
+  POST /gradio_api/call/start_project
+       {"data": [request, want, aspect, seed, job, megapixels, project, picture]}
+       The same, for a request that belongs to a project or a video that starts from a picture. project: ""
+       or JSON text, {"name", "setting", "look", "characters": [{"name", "description"}]}, kept the same in
+       everything made with it; picture: null, or one Odyssey Pro made earlier, uploaded with
+       POST /gradio_api/upload and passed as {"path": <uploaded path>, "meta": {"_type": "gradio.FileData"}}.
+       With a picture it's always a video, in the picture's shape, and goes from planning to filming.
   POST /gradio_api/call/result  {"data": [job]}
        -> [{"status": "waiting"}]                   queued, or no such job
           [{"status": "planning"}]                  Qwen4 is planning it
@@ -59,6 +66,7 @@ from pathlib import Path
 
 import gradio as gr
 import spaces
+from PIL import Image
 
 import bench_api
 import odyssey_pro
@@ -100,8 +108,8 @@ WARM.warm("startup", RT.picture_files() + RT.video_files())
 # --- GPU steps -----------------------------------------------------------------------------------
 
 @spaces.GPU(**PLAN_GPU)
-def plan_gpu(request: str, want: str, aspect: str) -> str:
-    return qwen.plan(RT, request, want, aspect, budget=PLAN_GPU["duration"])
+def plan_gpu(request: str, want: str, aspect: str, project=None, picture=None) -> str:
+    return qwen.plan(RT, request, want, aspect, budget=PLAN_GPU["duration"], project=project, picture=picture)
 
 
 @spaces.GPU(**CHECK_GPU)
@@ -222,7 +230,23 @@ def failure(e: Exception) -> dict:
     return {"error": "failed", "message": "It couldn't be made just now."}
 
 
-def start_api(request, want, aspect, seed, job, megapixels=16) -> dict:
+def open_picture(path) -> Image.Image | None:
+    """The uploaded picture a video starts from, or None if there isn't one. The upload is deleted once
+    it's been read: someone's Library has it already."""
+    if not path:
+        return None
+    try:
+        with Image.open(path) as image:
+            image.load()
+            return image.convert("RGB")
+    except Exception as e:  # noqa: BLE001
+        print(f"[job] couldn't open the starting picture: {e!r}", flush=True)
+        raise Refused("bad_request", "That picture couldn't be opened.") from None
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+def start_api(request, want, aspect, seed, job, megapixels=16, project=None, picture=None) -> dict:
     job = str(job or "")
     if not JOB_ID.match(job):
         return {"status": "error", "error": "bad_request", "message": "Send a job id of 32 hex characters."}
@@ -231,11 +255,15 @@ def start_api(request, want, aspect, seed, job, megapixels=16) -> dict:
         if job in jobs:
             return {"status": "error", "error": "bad_request", "message": "That job already exists."}
         jobs[job] = {"status": "planning", "updated": time.time()}
-    warm_for(job, str(want or ""))
+    if picture:
+        WARM.warm(f"job {job[:6]}", RT.planning_files() + RT.video_files())
+    else:
+        warm_for(job, str(want or ""))
     timings: list[dict] = []
-    filming_warmed = str(want or "") == "video"
+    filming_warmed = bool(picture) or str(want or "") == "video"
     try:
-        for event in agent.run(timed(STEPS, timings), request, want, aspect, seed, megapixels=megapixels):
+        for event in agent.run(timed(STEPS, timings), request, want, aspect, seed, megapixels=megapixels,
+                               project=project, picture=open_picture(picture)):
             if event.get("kind") == "video" and not filming_warmed:  # "auto" turned out to be a video
                 WARM.warm(f"job {job[:6]} films", RT.video_files())
                 filming_warmed = True
@@ -349,14 +377,21 @@ with gr.Blocks(title="Odyssey Pro") as demo:
         api_seed = gr.Number(label="seed", precision=0)
         api_job = gr.Textbox(label="job")
         api_megapixels = gr.Number(label="megapixels", precision=0, value=16)
+        api_project = gr.Textbox(label="project")
+        api_picture = gr.File(label="picture", type="filepath")
         api_out = gr.JSON(label="result")
-        start_go, result_go, memory_go = gr.Button(), gr.Button(), gr.Button()
+        start_go, project_go, result_go, memory_go = gr.Button(), gr.Button(), gr.Button(), gr.Button()
         # Never clicked. At startup ZeroGPU looks for @spaces.GPU functions among Gradio's own handlers,
         # and the loop reaches these four only indirectly, so they're wired up here as well.
         gpu_text, gpu_number, gpu_image, gpu_list = gr.Textbox(), gr.Number(precision=0), gr.Image(), gr.JSON()
         plan_go, check_go, image_go, video_go = gr.Button(), gr.Button(), gr.Button(), gr.Button()
     # a few at once: each job waits for the GPU step it needs, and planning and checking are quick
-    start_go.click(start_api, [api_request, api_want, api_aspect, api_seed, api_job, api_megapixels], api_out, api_name="start", concurrency_limit=3)
+    # (`start` keeps its six inputs: Gradio refuses a call that sends fewer than it has, and the website's
+    # plain requests send six)
+    start_inputs = [api_request, api_want, api_aspect, api_seed, api_job, api_megapixels]
+    start_go.click(start_api, start_inputs, api_out, api_name="start", concurrency_limit=3, concurrency_id="jobs")
+    project_go.click(start_api, [*start_inputs, api_project, api_picture], api_out, api_name="start_project",
+                     concurrency_limit=3, concurrency_id="jobs")
     result_go.click(result_api, [api_job], api_out, api_name="result", concurrency_limit=8)
     memory_go.click(memory_api, None, api_out, api_name="memory", concurrency_limit=2)
     plan_go.click(plan_gpu, [api_request, api_want, api_aspect], gpu_text, api_visibility="private")

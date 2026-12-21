@@ -6,7 +6,7 @@
 // back.
 
 import Link from "next/link";
-import { ArrowLeft, ChartColumn, Clock, Compass, Library as LibraryIcon, LogOut, PenLine, ScrollText, Search, Users } from "lucide-react";
+import { ArrowLeft, ChartColumn, Clock, Compass, Folder, Library as LibraryIcon, LogOut, PenLine, ScrollText, Search, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { signOut } from "@/app/playground/actions";
 import { ThemeToggle } from "@/components/ui/primitives";
@@ -24,6 +24,7 @@ export type { GpuLeft };
 const PAGES: { id: Page; label: string; Icon: typeof Compass }[] = [
   { id: "explore", label: "Explore", Icon: Compass },
   { id: "create", label: "Create", Icon: PenLine },
+  { id: "projects", label: "Projects", Icon: Folder },
   { id: "library", label: "Library", Icon: LibraryIcon },
   { id: "benchmark", label: "Benchmark", Icon: ChartColumn },
 ];
@@ -183,6 +184,7 @@ function PageLink({ id, here, onPage, className, children }: { id: Page; here: P
 export function Shell({
   viewer,
   waiting,
+  projects = true,
   gpu,
   here,
   onPage,
@@ -195,6 +197,8 @@ export function Shell({
 }: {
   viewer: Person;
   waiting: number;
+  /** whether projects are set up; if not, there's no page for them */
+  projects?: boolean;
   gpu: GpuLeft;
   /** the page you're on */
   here: Page | AdminPage;
@@ -209,6 +213,7 @@ export function Shell({
   floating?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const pages = PAGES.filter((p) => projects || p.id !== "projects");
   const search = (
     <>
       <Search className="size-4 opacity-70" />
@@ -248,7 +253,7 @@ export function Shell({
           )}
         </div>
         <nav aria-label="Playground" className="mt-3 space-y-0.5 px-2">
-          {PAGES.map(({ id, label, Icon }) => (
+          {pages.map(({ id, label, Icon }) => (
             <PageLink
               key={id}
               id={id}
@@ -320,7 +325,7 @@ export function Shell({
           <SignOutButton className="size-8" />
         </header>
         <nav ref={row} aria-label="Playground" className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] md:hidden">
-          {PAGES.map(({ id, label }) => (
+          {pages.map(({ id, label }) => (
             <PageLink
               key={id}
               id={id}

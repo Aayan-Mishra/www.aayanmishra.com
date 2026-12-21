@@ -10,7 +10,7 @@ OdysseyXL taught me a lot about making pictures look real. What it can't do is r
 
 Odyssey Pro is my answer to that, and it's different from anything I've built before. It isn't one model. It's a system that plans a request, makes it, checks its own work and fixes what's wrong.
 
-It's in alpha. You can try it by asking Bloom, the agent on this site, for an image or a video.
+It's in alpha, and you use it in [Odyssey Playground](/playground). That's invite-only for now: sign in there to join the waitlist.
 
 ## How it works
 
@@ -49,11 +49,11 @@ The most capable open image and video models need several hundred GB of GPU memo
 
 It works out to a little over a minute for a 16-megapixel picture, from request to finished image with checking included, and about two minutes for a five-second video with sound.
 
-When the day's GPU time runs out, Bloom shows a sleeping computer instead of an image card until the time refills.
+Everyone in the Playground shares that time, so each person gets a share of it a day. When it runs out, it's back when the time refills.
 
 ## Fast and quality
 
-Videos now have two modes. When both are on, Bloom's card asks which you want.
+Videos have two modes.
 
 - **Fast** is everything above: a five-second clip with sound at 1344×768, in about two minutes.
 - **Quality** makes the same clip and shows it to you straight away. Then it redraws the clip at 2560×1440 and swaps the sharper version in when it's ready.
@@ -64,7 +64,7 @@ Quality is still being tested, so it stays switched off on the site until it's r
 
 ## Where you can use it
 
-Everywhere. At launch, a licence restriction meant visitors in the US, the EU, the UK and South Korea got OdysseyXL instead. Odyssey Pro now has a licence that covers every country, so nobody is turned away because of where they are.
+In [Odyssey Playground](/playground), once you've been let in from the waitlist, from any country. At launch, a licence restriction meant visitors in the US, the EU, the UK and South Korea got OdysseyXL instead. Odyssey Pro now has a licence that covers every country, so nobody is turned away because of where they are.
 
 ## Is it actually better?
 
@@ -85,4 +85,4 @@ The first results are in: [Odyssey Pro's first benchmark](/blog/odyssey-pro-benc
 - **Quality mode on the site,** once it has passed testing.
 - **A model of my own at its centre.** Every benchmark run shows what works and what doesn't, and I plan to use that to train my own.
 
-Switch to Bloom and [ask it for something](/).
+To try it, [join the waitlist for Odyssey Playground](/playground).

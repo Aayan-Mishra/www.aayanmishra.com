@@ -114,7 +114,7 @@ function Body({ access, methods }: { access: Exclude<Access, { state: "in" }>; m
           </p>
           {access.note && <p className="mt-4 rounded-2xl bg-muted px-4 py-3 text-left text-sm leading-6 text-muted-foreground">“{access.note}”</p>}
           <Link href="/" className={`${button} mt-6 border border-border hover:bg-muted`}>
-            Try Odyssey Pro in Bloom meanwhile
+            Make a picture in Bloom meanwhile
           </Link>
           <SignedInAs email={access.viewer.email} />
         </>
@@ -123,7 +123,7 @@ function Body({ access, methods }: { access: Exclude<Access, { state: "in" }>; m
       return (
         <>
           <p className="text-[15px] leading-6 text-muted-foreground">
-            The Playground can&apos;t take everyone while it&apos;s in alpha, sorry. You can still make pictures and videos with Odyssey Pro in Bloom.
+            The Playground can&apos;t take everyone while it&apos;s in alpha, sorry. You can still make pictures in Bloom, with OdysseyXL.
           </p>
           <Link href="/" className={`${button} mt-6 bg-foreground text-background`}>
             Ask Bloom
@@ -135,7 +135,7 @@ function Body({ access, methods }: { access: Exclude<Access, { state: "in" }>; m
       return (
         <>
           <p className="text-[15px] leading-6 text-muted-foreground">
-            {access.why === "error" ? "The Playground can't open right now. Try again in a minute." : "The Playground is closed for now."} You can still make pictures and videos with Odyssey Pro in Bloom.
+            {access.why === "error" ? "The Playground can't open right now. Try again in a minute." : "The Playground is closed for now."} You can still make pictures in Bloom, with OdysseyXL.
           </p>
           {access.why === "not-set-up" && process.env.NODE_ENV === "development" && (
             <p className="mt-4 rounded-2xl bg-muted px-4 py-3 text-left font-mono text-xs leading-5 text-muted-foreground">

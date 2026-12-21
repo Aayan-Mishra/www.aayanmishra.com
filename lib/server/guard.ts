@@ -31,25 +31,18 @@ export const IMAGE_LIMITS: Rule[] = [
   { windowMs: HOUR, max: 8 },
 ];
 
-// Odyssey Pro jobs: a minute of GPU for an image, several of the biggest size for a video. Per visitor
-// for Bloom, per account in the Playground.
+// Odyssey Pro jobs: a minute of GPU for an image, several of the biggest size for a video. Per
+// account in the Playground, the only place that can start them.
 export const PRO_LIMITS: Rule[] = [
   { windowMs: MINUTE, max: 1 },
   { windowMs: HOUR, max: 4 },
 ];
 
-// Odyssey Pro (quality): a video, then a 2K upscale that uses a large share of the day's GPU time.
-export const QUALITY_LIMITS: Rule[] = [{ windowMs: HOUR, max: 2 }];
-export const UPSCALE_LIMITS: Rule[] = [
-  { windowMs: MINUTE, max: 1 },
-  { windowMs: HOUR, max: 3 },
-];
-
 // Checks on a running job, every few seconds while it works: free for the GPU, but each is a request.
 export const POLL_LIMITS: Rule[] = [{ windowMs: MINUTE, max: 40 }];
 
-// One of Bloom's tickets to make something can start it twice in each of two windows the ticket's life
-// spans, at most: enough to try again after a failure or pick another mode, not to replay it on a loop.
+// One of Bloom's tickets to make a picture can start it twice in each of two windows the ticket's life
+// spans, at most: enough to try again after a failure, not to replay it on a loop.
 export const TICKET_STARTS: Rule[] = [{ windowMs: 2 * HOUR, max: 2 }];
 
 // A finished job is handed over a few times at most (a page that lost the answer can ask again): each

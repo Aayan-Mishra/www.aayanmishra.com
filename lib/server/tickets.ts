@@ -1,5 +1,5 @@
-// Short-lived signed tickets that tie the steps of making an image together, so app/api/odyssey
-// only makes what Bloom wrote a prompt for in the chat, and only reports on jobs it started.
+// Short-lived signed tickets that tie the steps of making something together, so app/api/odyssey only makes
+// what Bloom wrote a prompt for in the chat, and app/playground/make only reports on jobs that person started.
 // Without them, anyone could call that route directly to make any picture on this site's GPU allowance.
 
 import "server-only";

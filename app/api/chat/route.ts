@@ -13,7 +13,7 @@ import { limit } from "@/lib/server/rate-limit";
 import { savedAnswer, type SavedReply } from "@/lib/server/saved-answers";
 import { runStallion } from "@/lib/server/stallion";
 import { backIn, COST, visitorsMay } from "@/lib/server/gpu-budget";
-import { startImage, withoutNotices } from "@/lib/server/odyssey";
+import { startImage } from "@/lib/server/odyssey";
 import { sameOrigin, visitorOf } from "@/lib/server/request";
 import { systemPrompt } from "@/lib/server/system-prompt";
 import { followUpsFor, isEndReason, runTool, toolSchemas } from "@/lib/server/tools";
@@ -62,7 +62,7 @@ function parseBody(raw: unknown): ChatRequest | null {
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") return null;
     if (role === "user" && content.length > LIMITS.messageChars) return null;
     if (role === "assistant" && content.length > MAX_ASSISTANT_CHARS * 2) return null;
-    const text = (role === "assistant" ? withoutNotices(content) : content).trim().slice(0, role === "assistant" ? MAX_ASSISTANT_CHARS : LIMITS.messageChars);
+    const text = content.trim().slice(0, role === "assistant" ? MAX_ASSISTANT_CHARS : LIMITS.messageChars);
     if (text) turns.push({ role, content: text });
   }
   if (turns.at(-1)?.role !== "user") return null;
@@ -283,21 +283,13 @@ export async function POST(req: Request) {
             seenCalls.add(key);
             fresh++;
             const started = Date.now();
-            // The image card makes it afterwards (the visitor may pick a mode first): this only gets it ready.
+            // The image card makes it afterwards, with OdysseyXL: this only gets it ready.
             if (name === "generate_image") {
               // keeps the GPU time held back for Aayan out of visitors' reach (lib/server/gpu-budget.ts)
-              const [pro, xl, quality, back] = await Promise.all([
-                visitorsMay(args.kind === "image" ? COST.proImage : COST.proVideo),
-                visitorsMay(COST.xl),
-                visitorsMay(COST.proVideo + COST.upscale),
-                backIn(),
-              ]);
-              const ready = startImage(args, { budget: { pro, xl, quality, back } });
-              const { args: a, label, doneLabel, result, forModel, meta } = ready;
+              const [open, back] = await Promise.all([visitorsMay(COST.xl), backIn()]);
+              const { args: a, label, doneLabel, result, forModel, meta } = startImage(args, { open, back });
               send({ type: "tool_start", id: call.id, name, args: a, label, doneLabel });
               send({ type: "tool_end", id: call.id, meta, result, ms: Date.now() - started });
-              // said word for word, not left to the model: Odyssey Pro isn't allowed where they are, or is resting
-              if ("notice" in ready && ready.notice) emit(ready.notice, true);
               convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(forModel) });
               used.push(name);
               continue;

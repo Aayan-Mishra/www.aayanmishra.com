@@ -84,6 +84,10 @@ class Runtime:
         """What planning, drawing and checking a picture read, in that order."""
         return [*(self.qwen_files or (self.qwen,)), self.h3_image, self.h3_image_vae, self.text_encoder, self.qwen_vision]
 
+    def planning_files(self) -> list[str]:
+        """What planning reads when it's shown a picture (a video that starts from one)."""
+        return [*(self.qwen_files or (self.qwen,)), self.qwen_vision]
+
     def video_files(self) -> list[str]:
         """What filming reads, beyond the picture's files."""
         return [self.text_encoder, self.h3_video, self.video_vae, self.audio_vae]

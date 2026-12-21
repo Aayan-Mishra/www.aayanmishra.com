@@ -1,10 +1,10 @@
 ---
 title: Terms of Service
-updated: 2026-12-17
+updated: 2026-12-21
 summary: The rules for using aayanmishra.com, Bloom, the picture and video tools, and Odyssey Playground.
 ---
 
-I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. These terms are the rules for using the site, including Bloom (the chat), the tools Bloom can use (OdysseyXL, Odyssey Pro and Stallion), and Odyssey Playground. By using the site you agree to them. If you don't agree, please don't use it.
+I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. These terms are the rules for using the site, including Bloom (the chat), the tools Bloom can use (OdysseyXL and Stallion), and Odyssey Playground, where you can use Odyssey Pro. By using the site you agree to them. If you don't agree, please don't use it.
 
 How the site handles your information is in the [Privacy Policy](/privacy).
 

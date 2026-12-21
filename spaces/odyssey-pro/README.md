@@ -45,6 +45,11 @@ against what you asked for and fixes what's wrong.
 5. **Film.** For a video, MiniMax-H3 films a five-second clip with its own soundtrack, starting from
    the checked opening frame, so the expensive step only runs on a picture that has passed.
 
+A request can belong to a **project**: characters, a setting and a look. Qwen4 writes them into every
+prompt and adds each character to the checks, so they stay the same from one picture to the next. A video
+can also **start from a picture** made earlier: Qwen4 looks at it to plan what happens next, and H3 films
+from it, skipping steps 2 to 4.
+
 The loop is in `odyssey_pro/agent.py`. The steps that need a GPU are passed in, so the same loop runs
 on ZeroGPU (`app.py`) or on any machine with a large enough GPU.
 
@@ -104,6 +109,7 @@ A request runs as a job you check on, so a caller with a short time limit (like 
 | API | Inputs | Result |
 |---|---|---|
 | `start` | request, want (`image`, `video` or `auto`), aspect (`square`, `portrait`, `landscape`, or empty to let Qwen4 choose), seed (-1 for random), job (32 hex characters you choose) | Starts the job. Don't wait for this call: ask `result` |
+| `start_project` | the same (with an image's `megapixels`), then project (JSON text) and picture (an uploaded file, or null) | The same, for a request in a project or a video that starts from a picture |
 | `result` | job | `{"status": "waiting" \| "planning" \| "drawing" \| "filming" \| "done" \| "error", "stage", ...}` |
 
 Once Qwen4 has planned it, `result` includes `kind`, `aspect` and `prompt`. When it's done it also has

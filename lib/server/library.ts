@@ -31,6 +31,8 @@ export type LibraryItem = {
   src: string;
   /** where it downloads from: a picture's 16 MP original, if it was kept */
   download: string;
+  /** the project it was made in (lib/server/projects.ts), if it's in one */
+  project?: string;
 };
 
 type Row = { id: string; job: string; kind: "image" | "video"; type: FileType; prompt: string; width: number; height: number; seconds: number; bytes: number; made_at: string };
@@ -166,6 +168,17 @@ export async function myVideo(owner: string, id: string): Promise<{ bytes: Array
   if (error || !r || r.kind !== "video") return null;
   const bytes = await readFile(pathOf(owner, r.job, r.type));
   return bytes && { bytes, prompt: r.prompt, width: r.width, height: r.height, seconds: r.seconds };
+}
+
+/** One of the signed-in person's own pictures (its 2048 px copy), for a video to start from. Null if it
+ *  isn't theirs, isn't a picture, or can't be read. */
+export async function myPicture(owner: string, id: string): Promise<{ bytes: ArrayBuffer; type: FileType; name: string } | null> {
+  const db = await supabase();
+  const { data, error } = await db.from("playground_items").select("job, kind, type").eq("id", id).maybeSingle();
+  const r = data as Pick<Row, "job" | "kind" | "type"> | null;
+  if (error || !r || r.kind !== "image") return null;
+  const bytes = await readFile(pathOf(owner, r.job, r.type));
+  return bytes && { bytes, type: r.type, name: `picture.${TYPES[r.type]}` };
 }
 
 /** Deletes one of the signed-in person's own things: from the list, then its file. Returns the job that

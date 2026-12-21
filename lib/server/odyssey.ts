@@ -1,78 +1,59 @@
-// Images and videos for "make me an image of…". Bloom's generate_image step makes nothing itself:
-// it gives the browser a signed request, and the card in the chat asks the visitor which mode to use:
-//  - OdysseyXL, Aayan's SDXL fine-tune (spaces/odysseyxl): photoreal images in seconds.
-//  - Odyssey Pro (spaces/odyssey-pro, alpha), his agentic multimodal system: Qwen4 plans an image or
-//    a five-second video and MiniMax H3 makes it, from quantised GGUFs on one ZeroGPU GPU. Visitors
-//    only see "Odyssey Pro": the card doesn't name the models inside it.
-// The card then makes it through app/api/odyssey/route.ts, each step inside that route's 60 seconds.
-// Pictures and videos come back as data URLs and go only to the browser.
+// Aayan's two image and video systems, each on its own Hugging Face Space:
+//  - OdysseyXL, his SDXL fine-tune (spaces/odysseyxl): photoreal images in seconds, for "make me an image
+//    of…" in the chat. Bloom's generate_image step makes nothing itself: it gives the browser a signed
+//    request, and the card in the chat makes it through app/api/odyssey/route.ts.
+//  - Odyssey Pro (spaces/odyssey-pro, alpha), his agentic multimodal system: it plans an image or a
+//    five-second video and makes it. It's only in Odyssey Playground (app/playground/make/route.ts), for people
+//    let in: nothing Bloom does, and no public route, can start it.
+// Pictures come back to the browser as data URLs; the Playground's go to its Library.
 
 import { randomBytes } from "node:crypto";
 import { ODYSSEY, ODYSSEY_PRO, ODYSSEY_UPSCALE } from "../ai-config";
 import { DEFAULT_MP, type Megapixels } from "../picture-size";
+import type { ProjectDraft } from "../playground-projects";
 import { callSpace, fetchSpaceFile, startSpaceJob, uploadToSpace, type GradioFailure } from "./gradio";
 import { sign, verify } from "./tickets";
 
 export type Aspect = "square" | "portrait" | "landscape";
-/** "either": the visitor didn't say, so Odyssey Pro decides (OdysseyXL only makes images) */
+/** "either": they didn't say, so Odyssey Pro decides (OdysseyXL only makes images) */
 export type Kind = "image" | "video" | "either";
-/** "quality" is Odyssey Pro's video, then redrawn at 2K by the upscaler on the OdysseyXL Space */
-export type Mode = "odysseyxl" | "pro" | "quality";
 
-/** What Bloom asked for: the prompt it wrote, the shape, and image or video. (`model` is from when the
+/** What to make: the prompt (Bloom's, or their own in the Playground), the shape, and image or video. (`model` is from when the
  *  OdysseyXL Space had several versions; it's no longer offered, and the Space ignores it.) */
 export type ImageRequest = { prompt: string; aspect?: Aspect; kind: Kind; model?: string };
 
-/** What a generate_image step sends the browser. `mode` is set when there's nothing to choose. */
-export type ImageStep = { request: ImageRequest; modes: Mode[]; mode?: Mode; ticket: string } | { error: string; resting?: string };
+/** What a generate_image step sends the browser. */
+export type ImageStep = { request: ImageRequest; ticket: string } | { error: string; resting?: string };
 
-/** One thing Odyssey Pro checked in what it made (for a video, in its opening frame). */
-export type Check = { item: string; ok: boolean; note: string; fixed: boolean };
-
-/** A finished image or video, as the card shows it. */
+/** A finished image or video. */
 export type Made = {
   kind: "image" | "video";
   /** a data URL */
   src: string;
-  mode: Mode;
-  model: string;
+  /** OdysseyXL only: which version made it, e.g. "OdysseyXL 3.0" */
+  model?: string;
   prompt: string;
   seed: number;
   width: number;
   height: number;
   seconds: number;
-  /** Odyssey Pro only: what it checked, and how many of those its fix put right */
-  checks?: Check[];
-  fixed?: number;
   /** Odyssey Pro images only: the full-size original (up to 16 MP) on the Space, kept there for a day. `src` is
    *  a copy at most 2048 px wide, since the original is too big to pass through here. */
   full?: string;
-  /** Odyssey Pro videos only: the clip on its Space and a ticket to have it upscaled to 2K */
-  upscale?: { file: string; ticket: string };
   /** Odyssey Pro only: about how much of the day's GPU allowance it used, from how long the Space says
    *  each step took (filming, on the full GPU, counts twice); absent if the Space didn't say */
   gpuSeconds?: number;
 };
 
-/** Where a 2K upscale is, as the card shows it. `src` plays the 2K clip through this site
- *  (app/api/odyssey/video/route.ts), since the OdysseyXL Space is private. */
-export type UpscaleStatus =
-  | { status: "waiting" | "upscaling" }
-  | { status: "done"; src: string; width: number; height: number; seconds: number }
-  | ({ status: "error" } & Failed)
-  | { status: "unreachable" };
-
 /** Something that went wrong, as the card shows it: `retry` offers "Try again". */
 /** `resting` says when GPU time is back, if that's why: the card shows its sleeping computer. */
 export type Failed = { error: string; retry: boolean; resting?: string };
 
-/** Where an Odyssey Pro job is, as the card shows it. */
+/** Where an Odyssey Pro job is. */
 export type ProStatus =
   | { status: "waiting" | "planning" }
-  | { status: "drawing" | "filming"; kind: "image" | "video"; aspect: Aspect; prompt: string }
-  /** checking what it made against the plan's checks; fixing the ones that failed */
-  | { status: "checking"; kind: "image" | "video"; aspect: Aspect; prompt: string; checks: string[] }
-  | { status: "fixing"; kind: "image" | "video"; aspect: Aspect; prompt: string; checks: string[]; fixing: string[] }
+  /** "drawing" covers checking what it drew and fixing it too */
+  | { status: "drawing" | "filming"; kind: "image" | "video" }
   | { status: "done"; made: Made }
   | ({ status: "error" } & Failed)
   /** this check failed (not the job): the job may still be running, so check again shortly */
@@ -80,136 +61,68 @@ export type ProStatus =
 
 export const xlReady = () => !!process.env.ODYSSEY_SPACE_URL;
 export const proReady = () => !!process.env.ODYSSEY_PRO_SPACE_URL;
-export const odysseyReady = () => xlReady() || proReady();
-/** Odyssey Pro (quality) needs both Spaces, and is switched on with ODYSSEY_QUALITY=on once it's been tried */
+/** Redrawing the Playground's videos at 2K needs both Spaces, and is switched on with ODYSSEY_QUALITY=on */
 export const qualityReady = () => xlReady() && proReady() && process.env.ODYSSEY_QUALITY === "on";
-
-export const MODE_NAMES: Record<Mode, string> = {
-  odysseyxl: "OdysseyXL",
-  pro: "Odyssey Pro (fast)",
-  quality: "Odyssey Pro (quality)",
-};
 
 const ASPECTS: Aspect[] = ["square", "portrait", "landscape"];
 const KINDS: Kind[] = ["image", "video", "either"];
-const MODES: Mode[] = ["odysseyxl", "pro", "quality"];
-/** how long the visitor has to pick a mode */
+/** how long the card can start it for, and try again after a failure */
 const MAKE_TTL_MS = 2 * 60 * 60_000;
 
-/** The tool's arguments (or a request the browser sends back), cleaned up. */
-export function imageRequest(args: unknown): ImageRequest & { mode?: Mode } {
+/** The tool's arguments (or a request the browser sends back), cleaned up. The Playground, where people write
+ *  their own, takes longer ones (`maxPrompt`). */
+export function imageRequest(args: unknown, maxPrompt = 500): ImageRequest {
   const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
-  const prompt = typeof a.prompt === "string" ? a.prompt.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+  const prompt = typeof a.prompt === "string" ? a.prompt.replace(/\s+/g, " ").trim().slice(0, maxPrompt) : "";
   const aspect = ASPECTS.includes(a.aspect as Aspect) ? (a.aspect as Aspect) : undefined;
   const kind = KINDS.includes(a.kind as Kind) ? (a.kind as Kind) : "image";
   const model = typeof a.model === "string" && a.model.trim() ? a.model.trim().slice(0, 40) : undefined;
-  const mode = MODES.includes(a.mode as Mode) ? (a.mode as Mode) : undefined;
-  return { prompt, ...(aspect && { aspect }), kind, ...(model && { model }), ...(mode && { mode }) };
+  return { prompt, ...(aspect && { aspect }), kind, ...(model && { model }) };
 }
 
 const requestFields = (r: ImageRequest) => [r.prompt, r.aspect ?? "", r.kind, r.model ?? ""];
 
 /** The request the browser sent back, if it's exactly one Bloom asked for (and not too long ago). */
 export function signedRequest(request: unknown, ticket: unknown): ImageRequest | null {
-  const { mode: _, ...r } = imageRequest(request);
+  const r = imageRequest(request);
   return r.prompt && verify(ticket, "make", requestFields(r)) ? r : null;
 }
 
-/** The version for OdysseyXL's label: "OdysseyXL 2.0" when one was asked for. */
-export const modelLabel = (model?: string) => {
-  const v = model?.match(/\d+(?:\.\d+)?/)?.[0];
-  return v ? `OdysseyXL ${v.includes(".") ? v : `${v}.0`}` : "OdysseyXL";
-};
+/** Runs the tool, which only gets things ready: the step's labels and result, and what the model reads.
+ *  Always a still image from OdysseyXL, whatever was asked for. `open` is false once OdysseyXL has used the GPU
+ *  time visitors get today, which is back `back`. */
+export function startImage(args: Record<string, unknown>, { open, back }: { open: boolean; back: string }) {
+  const request: ImageRequest = { ...imageRequest(args), kind: "image" };
+  const labels = { label: "Writing an image prompt", doneLabel: "Wrote an image prompt" };
 
-/** Odyssey Pro's share of today's GPU time is used up (lib/server/gpu-budget.ts), said word for word. */
-export const proResting = (back: string) =>
-  `Odyssey Pro has used today's GPU time, so the request has been routed to OdysseyXL. Odyssey Pro is back ${back}.`;
-
-// an earlier reply in the chat may have said Odyssey Pro was rerouted; the model copies it unless told not to
-const NOTHING_ROUTED = "Nothing was rerouted this time, whatever an earlier reply said: don't say Odyssey Pro is unavailable, used up or rerouted.";
-
-// Odyssey Pro used to be kept from some countries; chats from then may still carry this line
-const OLD_UNAVAILABLE = "Sorry! But Odyssey Pro isn't available in your location; the request has been routed to OdysseyXL.";
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const NOTICES = new RegExp(
-  [escape(OLD_UNAVAILABLE), proResting("\u0000").split("\u0000").map(escape).join("[^.\\n]*")].map((n) => `\\s*${n}`).join("|"),
-  "g",
-);
-
-/** A past reply without the notices the site added to it word for word. Left in the history, the model
- *  copies them into later replies, even instead of making the next picture. */
-export const withoutNotices = (reply: string) => reply.replace(NOTICES, "");
-
-/** Whether each mode may start today without eating into the GPU time held back for Aayan, and when it's back. */
-export type Budget = { pro: boolean; xl: boolean; quality?: boolean; back: string };
-
-/** Runs the tool, which only gets things ready: the step's labels and result, what the model reads, and
- *  `notice`, a line Bloom says first when Odyssey Pro has used today's GPU time. */
-export function startImage(args: Record<string, unknown>, { budget }: { budget?: Budget } = {}) {
-  const { mode: asked, ...request } = imageRequest(args);
-  const proOpen = budget?.pro ?? true;
-  const xlOpen = xlReady() && (budget?.xl ?? true);
-  // once Odyssey Pro has used today's GPU time, everything goes to OdysseyXL, which only makes still images
-  const notice =
-    proReady() && !proOpen && xlOpen && asked !== "odysseyxl" && !request.model
-      ? proResting(budget?.back ?? "tomorrow")
-      : undefined;
-  if (!proOpen && request.kind !== "image") request.kind = "image";
-  const video = request.kind === "video";
-  const thing = video ? "a video" : "an image";
-  const labels = { label: `Writing ${thing} prompt`, doneLabel: `Wrote ${thing} prompt` };
-  // quality redraws a 1344×768 clip at 2560×1440, so it's for landscape videos only
-  const landscape = !request.aspect || request.aspect === "landscape";
-  const modes = MODES.filter((m) =>
-    m === "odysseyxl"
-      ? xlOpen && !video
-      : m === "pro"
-        ? proReady() && proOpen
-        : qualityReady() && proOpen && video && landscape && (budget?.quality ?? true),
-  );
-
-  if (!request.prompt || !modes.length) {
-    const resting = !!budget && ((proReady() && !budget.pro) || (xlReady() && !budget.xl));
+  if (!request.prompt || !xlReady() || !open) {
+    const resting = !!request.prompt && xlReady();
     const error = !request.prompt
       ? "There was no prompt, so nothing was made."
       : resting
-        ? `Image making has used today's GPU time, so nothing was made. It's back ${budget.back}.`
-        : video
-        ? "Videos need Odyssey Pro, which isn't connected on this site, so nothing was made. Say you can only make still images here."
+        ? `Image making has used today's GPU time, so nothing was made. It's back ${back}.`
         : "Image making isn't connected on this site right now, so nothing was made.";
-    const result: ImageStep = { error, ...(resting && request.prompt && { resting: budget.back }) };
+    const result: ImageStep = { error, ...(resting && { resting: back }) };
     return { ...labels, args: request, result, forModel: { error }, meta: resting ? "Out of GPU time" : "Couldn't start" };
   }
 
-  // naming an OdysseyXL version means OdysseyXL
-  const preferred = asked ?? (request.model ? "odysseyxl" : undefined);
-  const mode = modes.length === 1 ? modes[0] : preferred && modes.includes(preferred) ? preferred : undefined;
-  const ticket = sign("make", requestFields(request), MAKE_TTL_MS);
-  const takes = mode === "odysseyxl" ? "a few seconds" : mode === "quality" ? "several minutes (a video, then 2K)" : "about a minute";
-  const note = notice
-    ? `The card is making it now as a still image with OdysseyXL, which takes ${takes}. The visitor has already been told: "${notice}" Don't repeat or reword that, and don't mention their location or GPU time. In one short sentence, say it'll be ready in a few seconds.`
-    : mode
-      ? `The card is making it now with ${MODE_NAMES[mode]}, which takes ${takes}, and shows it when it's done. In one short sentence, say you're making it with **${MODE_NAMES[mode]}**. ${NOTHING_ROUTED}`
-      : `The card is asking the visitor to choose ${modes.map((m) => MODE_NAMES[m]).join(" or ")}, and nothing is made until they do. All of them are open for this one. In one short sentence, invite them to pick a mode in the card. ${NOTHING_ROUTED}`;
-
+  const result: ImageStep = { request, ticket: sign("make", requestFields(request), MAKE_TTL_MS) };
   return {
     ...labels,
     args: request,
-    result: { request, modes, ...(mode && { mode }), ticket } as ImageStep,
+    result,
     forModel: {
       ready: true,
-      ...(mode && { mode: MODE_NAMES[mode] }),
-      note: `${note} It isn't made yet and you can't see it, so never describe it or say it's finished.`,
+      model: "OdysseyXL",
+      note: "The card is making it now with OdysseyXL, which takes a few seconds, and shows it when it's done. In one short sentence, say you're making it with **OdysseyXL**. It's a still image. It isn't made yet and you can't see it, so never describe it or say it's finished.",
     },
-    meta: mode ? MODE_NAMES[mode] : "Pick a mode",
-    ...(notice && { notice }),
+    meta: "OdysseyXL",
   };
 }
 
-// --- Making it (app/api/odyssey/route.ts) --------------------------------------------------------
+// --- Making it (app/api/odyssey/route.ts, app/playground/make/route.ts) ------------------------------
 
-type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "resting" | "warming" | "gone";
+type Failure = GradioFailure | "unsafe" | "bad_request" | "limited" | "expired" | "resting" | "warming";
 
 const FAILURES: Record<Failure, string> = {
   not_connected: "It isn't connected on this site right now.",
@@ -223,13 +136,12 @@ const FAILURES: Record<Failure, string> = {
   expired: "This request has expired. Ask Bloom again.",
   resting: "It has used today's GPU time. Try again tomorrow.",
   warming: "The 2K upscaler is still getting ready. Try again later.",
-  gone: "That video is no longer on the Space, so it can't be upscaled. Ask Bloom again.",
 };
 
 export const failed = (why: Failure, message?: string, resting?: string): Failed => ({
   error: message || FAILURES[why],
   ...(why === "resting" && resting && { resting }),
-  retry: !["unsafe", "bad_request", "expired", "resting", "gone"].includes(why),
+  retry: !["unsafe", "bad_request", "expired", "resting"].includes(why),
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -272,15 +184,6 @@ export async function fetchFull(full: string, signal: AbortSignal): Promise<Arra
   return "bytes" in got ? got.bytes : null;
 }
 
-/** a short list of short strings from the Space, at most five */
-const strings = (v: unknown) =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 5).map((x) => x.slice(0, 160)) : [];
-const checksOf = (v: unknown): Check[] =>
-  (Array.isArray(v) ? v : [])
-    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object" && typeof (c as Record<string, unknown>).item === "string")
-    .slice(0, 5)
-    .map((c) => ({ item: str(c.item).slice(0, 160), ok: c.ok === true, note: str(c.note).slice(0, 200), fixed: c.fixed === true }));
-
 /** OdysseyXL makes the image in one call to its Space. */
 export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ made: Made } | Failed> {
   const called = await callSpace(process.env.ODYSSEY_SPACE_URL, "generate", [r.prompt, r.model ?? "", "", r.aspect ?? "square", 0, 0, -1], {
@@ -299,7 +202,6 @@ export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ ma
     made: {
       kind: "image",
       src: str(out.image),
-      mode: "odysseyxl",
       model: str(model.name) || "OdysseyXL",
       prompt: str(out.prompt) || r.prompt,
       seed: num(out.seed),
@@ -310,31 +212,44 @@ export async function makeXL(r: ImageRequest, signal: AbortSignal): Promise<{ ma
   };
 }
 
-/** Queues an Odyssey Pro job, and returns its id with a ticket for checking on it. */
+/** What a Playground request can bring with it: the project it's made in, whose characters, setting and look
+ *  it keeps, and a picture for a video to start from. */
+export type ProExtras = { project?: ProjectDraft; picture?: { bytes: ArrayBuffer; type: string; name: string } };
+
+/** Queues an Odyssey Pro job, and returns its id. Only the Playground may call this, once it has checked who's
+ *  asking (app/playground/make/route.ts). */
 export async function startPro(
   r: ImageRequest,
   signal: AbortSignal,
-  quality = false,
   megapixels: Megapixels = DEFAULT_MP,
-): Promise<{ job: string; ticket: string } | Failed> {
+  { project, picture }: ProExtras = {},
+): Promise<{ job: string } | Failed> {
   const job = randomBytes(16).toString("hex");
-  const want = r.kind === "either" ? "auto" : r.kind;
-  // a Space from before picture sizes takes only the first five, and draws at 16 MP
-  const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, "start", [r.prompt, want, r.aspect ?? "", -1, job, megapixels], {
+  const want = picture ? "video" : r.kind === "either" ? "auto" : r.kind;
+  const inputs: unknown[] = [r.prompt, want, r.aspect ?? "", -1, job, megapixels];
+  let api = "start";
+  if (project || picture) {
+    api = "start_project";
+    let file: unknown = null;
+    if (picture) {
+      const uploaded = await uploadToSpace(process.env.ODYSSEY_PRO_SPACE_URL, picture.bytes, picture.name, picture.type, {
+        signal,
+        timeoutMs: ODYSSEY_PRO.uploadTimeoutMs,
+        tag: "odyssey-pro",
+      });
+      if ("error" in uploaded) return failed(uploaded.error);
+      file = { path: uploaded.path, meta: { _type: "gradio.FileData" } };
+    }
+    const kept = project && { name: project.name, setting: project.setting, look: project.look, characters: project.characters };
+    inputs.push(kept ? JSON.stringify(kept) : "", file);
+  }
+  const queued = await startSpaceJob(process.env.ODYSSEY_PRO_SPACE_URL, api, inputs, {
     signal,
     timeoutMs: ODYSSEY_PRO.startTimeoutMs,
     tag: "odyssey-pro",
   });
   if ("error" in queued) return failed(queued.error);
-  return { job, ticket: sign("poll", quality ? [job, "quality"] : [job], ODYSSEY_PRO.jobTtlMs) };
-}
-
-/** The job, if the ticket is this route's; `quality` says the visitor picked Odyssey Pro (quality). */
-export function signedJob(job: unknown, ticket: unknown): { job: string; quality: boolean } | null {
-  if (typeof job !== "string" || !/^[0-9a-f]{32}$/.test(job)) return null;
-  if (verify(ticket, "poll", [job])) return { job, quality: false };
-  if (verify(ticket, "poll", [job, "quality"])) return { job, quality: true };
-  return null;
+  return { job };
 }
 
 const PRO_FAILURES: Record<string, Failure> = {
@@ -345,7 +260,7 @@ const PRO_FAILURES: Record<string, Failure> = {
 };
 
 /** Where an Odyssey Pro job is. */
-export async function proStatus(job: string, signal: AbortSignal, quality = false): Promise<ProStatus> {
+export async function proStatus(job: string, signal: AbortSignal): Promise<ProStatus> {
   const called = await callSpace(process.env.ODYSSEY_PRO_SPACE_URL, "result", [job], {
     signal,
     timeoutMs: ODYSSEY_PRO.pollTimeoutMs,
@@ -354,8 +269,6 @@ export async function proStatus(job: string, signal: AbortSignal, quality = fals
   if ("error" in called) return called.error === "quota" ? { status: "error", ...failed("quota") } : { status: "unreachable" };
   const out = (called.output ?? {}) as Record<string, unknown>;
   const kind = out.kind === "video" ? "video" : "image";
-  const aspect = ASPECTS.includes(out.aspect as Aspect) ? (out.aspect as Aspect) : "landscape";
-  const prompt = str(out.prompt);
 
   switch (out.status) {
     case "waiting":
@@ -363,11 +276,7 @@ export async function proStatus(job: string, signal: AbortSignal, quality = fals
       return { status: out.status };
     case "drawing":
     case "filming":
-      // while drawing, `stage` says whether it's checking what it drew or fixing it
-      if (out.stage === "checking") return { status: "checking", kind, aspect, prompt, checks: strings(out.checks) };
-      // the checks being fixed; the full list came with the check before
-      if (out.stage === "fixing") return { status: "fixing", kind, aspect, prompt, checks: [], fixing: strings(out.fixing) };
-      return { status: out.status, kind, aspect, prompt };
+      return { status: out.status, kind };
     case "done": {
       const src = str(kind === "video" ? out.video : out.image);
       const ok = kind === "video" ? /^data:video\/mp4;base64,/.test(src) : /^data:image\/(webp|png|jpeg);base64,/.test(src);
@@ -377,20 +286,13 @@ export async function proStatus(job: string, signal: AbortSignal, quality = fals
         made: {
           kind,
           src,
-          mode: "pro",
-          model: kind === "video" ? "MiniMax H3" : "MiniMax H3-Image",
-          prompt,
+          prompt: str(out.prompt),
           seed: num(out.seed),
           width: num(out.width),
           height: num(out.height),
           seconds: num(out.seconds),
-          checks: checksOf(out.checks),
-          fixed: num(out.fixed),
           ...(gpuSecondsOf(out.timings) !== undefined && { gpuSeconds: gpuSecondsOf(out.timings) }),
           ...(kind === "image" && fullUrl(out.full) && { full: fullUrl(out.full) }),
-          ...(quality && kind === "video" && clipPath(out.file) && {
-            upscale: { file: clipPath(out.file)!, ticket: sign("upscale", [clipPath(out.file)!, prompt], ODYSSEY_UPSCALE.ticketTtlMs) },
-          }),
         },
       };
     }
@@ -402,7 +304,7 @@ export async function proStatus(job: string, signal: AbortSignal, quality = fals
   }
 }
 
-// --- 2K upscaling (Odyssey Pro (quality)) ---------------------------------------------------------
+// --- 2K upscaling (the Playground's videos) -------------------------------------------------------
 
 const CLIP_PATH = /^\/gradio_api\/file=\/[A-Za-z0-9_/.-]+\/[A-Za-z0-9_-]{24,}\.mp4$/;
 
@@ -412,35 +314,8 @@ function clipPath(path: unknown): string | undefined {
   return CLIP_PATH.test(p) && !p.includes("..") ? p : undefined;
 }
 
-/** The clip and prompt the browser sent back, if they're exactly what an Odyssey Pro job made. */
-export const signedUpscale = (file: unknown, prompt: unknown, ticket: unknown) =>
-  typeof file === "string" && typeof prompt === "string" && clipPath(file) === file && verify(ticket, "upscale", [file, prompt])
-    ? { file, prompt }
-    : null;
-
-/** A 2K clip's path on the OdysseyXL Space, if the ticket is one this site handed out for it. */
-export const signedVideo = (path: unknown, ticket: unknown) =>
-  typeof path === "string" && clipPath(path) === path && verify(ticket, "video", [path]) ? path : null;
-
-export const signedUpscaleJob = (job: unknown, ticket: unknown) =>
-  typeof job === "string" && /^[0-9a-f]{32}$/.test(job) && verify(ticket, "upscale-poll", [job]) ? job : null;
-
-/** Passes an Odyssey Pro clip to the OdysseyXL Space and starts its 2K upscale. */
-export async function startUpscale(file: string, prompt: string, signal: AbortSignal): Promise<{ job: string; ticket: string } | Failed> {
-  const clip = await fetchSpaceFile(process.env.ODYSSEY_PRO_SPACE_URL, file, {
-    signal,
-    timeoutMs: ODYSSEY_UPSCALE.fetchTimeoutMs,
-    tag: "odyssey-pro",
-    maxBytes: ODYSSEY_UPSCALE.maxBytes,
-  });
-  if ("error" in clip) return failed(clip.error);
-  const started = await startUpscaleOf(clip.bytes, prompt, signal);
-  if (!("job" in started)) return started;
-  return { job: started.job, ticket: sign("upscale-poll", [started.job], ODYSSEY_UPSCALE.jobTtlMs) };
-}
-
-/** Uploads a clip's bytes to the OdysseyXL Space and starts its 2K upscale: for a clip just made
- *  (startUpscale), or one kept in someone's Playground Library. */
+/** Uploads a clip's bytes to the OdysseyXL Space and starts its 2K upscale: one kept in
+ *  someone's Playground Library. */
 export async function startUpscaleOf(bytes: ArrayBuffer, prompt: string, signal: AbortSignal): Promise<{ job: string } | Failed> {
   if (bytes.byteLength > ODYSSEY_UPSCALE.maxBytes) return failed("bad_request");
   const uploaded = await uploadToSpace(process.env.ODYSSEY_SPACE_URL, bytes, "odyssey-pro.mp4", "video/mp4", {
@@ -491,15 +366,6 @@ export async function upscaleOutcome(job: string, signal: AbortSignal): Promise<
   }
   const why = UPSCALE_FAILURES[str(out.error)] ?? "failed";
   return { status: "error", ...failed(why, why === "unsafe" ? str(out.message) : undefined) };
-}
-
-/** Where a 2K upscale is, as Bloom's card shows it. */
-export async function upscaleStatus(job: string, signal: AbortSignal): Promise<UpscaleStatus> {
-  const out = await upscaleOutcome(job, signal);
-  if (out.status !== "done") return out;
-  const ticket = sign("video", [out.path], ODYSSEY_UPSCALE.videoTtlMs);
-  const src = `/api/odyssey/video?f=${encodeURIComponent(out.path)}&t=${encodeURIComponent(ticket)}`;
-  return { status: "done", src, width: out.width, height: out.height, seconds: out.seconds };
 }
 
 /** A finished 2K clip's bytes, from the OdysseyXL Space, for the Playground's Library. */

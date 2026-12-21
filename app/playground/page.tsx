@@ -11,6 +11,7 @@ import { LIBRARY_LIMIT_BYTES, myLibrary } from "@/lib/server/library";
 import { proReady, qualityReady } from "@/lib/server/odyssey";
 import { getAccess, signInMethods } from "@/lib/server/playground-access";
 import { gpuLeft } from "@/lib/server/playground-gpu";
+import { myProjects } from "@/lib/server/projects";
 import { storageReady } from "@/lib/server/storage";
 
 export const metadata: Metadata = {
@@ -26,13 +27,20 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
   const access = await getAccess();
   if (access.state === "in") {
     const { page, q } = await searchParams;
-    const [library, gpu] = await Promise.all([
+    const [library, projects, gpu] = await Promise.all([
       myLibrary().catch((e) => {
         console.error("[playground] library:", e instanceof Error ? e.message : e);
         return null;
       }),
+      myProjects().catch((e) => {
+        console.error("[playground] projects:", (e as { message?: string })?.message ?? e);
+        return "failed" as const;
+      }),
       gpuLeft({ id: access.userId, isAdmin: access.viewer.isAdmin }),
     ]);
+    // which project each thing is in, if any
+    const placed = projects && projects !== "failed" ? projects.placed : {};
+    const items = library?.items.map((i) => (placed[i.id] ? { ...i, project: placed[i.id] } : i));
     const closed = !proReady()
       ? "Odyssey Pro isn't connected right now."
       : !storageReady()
@@ -43,7 +51,8 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
         viewer={access.viewer}
         waiting={access.waiting}
         agreed={access.agreed}
-        library={library && { ...library, limit: LIBRARY_LIMIT_BYTES }}
+        library={library && { items: items!, used: library.used, limit: LIBRARY_LIMIT_BYTES }}
+        projects={projects === "failed" ? null : projects?.list}
         gpu={gpu}
         twoK={qualityReady()}
         closed={closed}

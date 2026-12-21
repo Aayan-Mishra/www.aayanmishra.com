@@ -195,7 +195,7 @@ export function SleepingComputer({ back }: { back?: string }) {
       </div>
       <p className="mt-4 text-sm font-medium text-foreground">Out of GPU time for today</p>
       <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-        The image makers are asleep. They're back {back ?? "tomorrow"}.
+        OdysseyXL is asleep. It's back {back ?? "tomorrow"}.
       </p>
       <button
         type="button"

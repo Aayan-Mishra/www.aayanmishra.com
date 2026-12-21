@@ -9,7 +9,7 @@ import { searchBlog } from "./blog-search";
 import { resumeText } from "./resume";
 import { formatSpan, KIND_LABEL, milestones, monthsSince, parsePeriod, TIMELINE_KINDS, isTimelineKind } from "../milestones";
 import { compareSlugs } from "../tool-widgets";
-import { odysseyReady, proReady, qualityReady, xlReady } from "./odyssey";
+import { xlReady } from "./odyssey";
 
 type Json = Record<string, unknown>;
 
@@ -226,47 +226,26 @@ const TOOLS: Record<string, ToolDef> = {
   },
 };
 
-/** generate_image only gets things ready (the card makes it), so app/api/chat/route.ts handles it
- *  rather than runTool. It's offered when OdysseyXL or Odyssey Pro is connected, with the options
- *  that fit what's connected. */
-function generateImageSchema() {
-  const xl = xlReady();
-  const pro = proReady();
-  const modes = [xl && "OdysseyXL (Aayan's SDXL fine-tune for photoreal images, a few seconds)", pro && "Odyssey Pro (his agentic multimodal generation system, in alpha: it plans the request, makes a 16-megapixel image or a five-second 1344×768 video with sound, then checks it against the request and fixes what's wrong)"].filter(Boolean);
-  return {
-    description: `Make ${pro ? "an image or a short video" : "an image"} for the visitor with Aayan's own models: ${modes.join(", or ")}.${xl && pro ? " The card lets the visitor choose between them." : ""} It returns straight away; the card makes it.`,
-    parameters: {
-      type: "object",
-      properties: {
-        prompt: {
-          type: "string",
-          description:
-            "What to make, in English, under 60 words: the subject, setting, lighting and style. Keep everything the visitor asked for and add visual detail.",
-        },
-        aspect: { type: "string", enum: ["square", "portrait", "landscape"] },
-        ...(pro && {
-          kind: {
-            type: "string",
-            enum: ["image", "video", "either"],
-            description: "image when they asked for a picture, video when they asked for a video, clip or animation, either when they didn't say.",
-          },
-        }),
-        ...(xl &&
-          pro && {
-            mode: {
-              type: "string",
-              enum: qualityReady() ? ["odysseyxl", "pro", "quality"] : ["odysseyxl", "pro"],
-              description: qualityReady()
-                ? "Only if the visitor names a mode: odysseyxl, pro (Odyssey Pro, or its fast mode) or quality (Odyssey Pro's quality mode: a landscape video redrawn at 2K). Leave it out otherwise, so they can choose in the card."
-                : "Only if the visitor names OdysseyXL or Odyssey Pro. Leave it out otherwise, so they can choose in the card.",
-            },
-          }),
+/** generate_image only gets things ready (the card makes it), so app/api/chat/route.ts handles it rather than
+ *  runTool. It's offered when OdysseyXL is connected, and only ever uses OdysseyXL: Odyssey Pro is kept to Odyssey
+ *  Playground. */
+const GENERATE_IMAGE = {
+  description:
+    "Make a still image for the visitor with Aayan's own model, OdysseyXL (his SDXL fine-tune for photoreal images, a few seconds). It can't make videos, and it doesn't use Odyssey Pro. It returns straight away; the card makes it.",
+  parameters: {
+    type: "object",
+    properties: {
+      prompt: {
+        type: "string",
+        description:
+          "What to make, in English, under 60 words: the subject, setting, lighting and style. Keep everything the visitor asked for and add visual detail.",
       },
-      required: ["prompt"],
-      additionalProperties: false,
+      aspect: { type: "string", enum: ["square", "portrait", "landscape"] },
     },
-  };
-}
+    required: ["prompt"],
+    additionalProperties: false,
+  },
+};
 
 const schemas = Object.entries(TOOLS).map(([name, t]) => ({
   type: "function" as const,
@@ -276,7 +255,7 @@ const schemas = Object.entries(TOOLS).map(([name, t]) => ({
 /** Tool list in the OpenAI-compatible format Groq expects (checked per request, as it depends on settings). */
 export const toolSchemas = () => [
   ...schemas,
-  ...(odysseyReady() ? [{ type: "function" as const, function: { name: "generate_image", ...generateImageSchema() } }] : []),
+  ...(xlReady() ? [{ type: "function" as const, function: { name: "generate_image", ...GENERATE_IMAGE } }] : []),
 ];
 
 
