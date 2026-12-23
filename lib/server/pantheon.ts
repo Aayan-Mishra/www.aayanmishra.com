@@ -4,7 +4,7 @@
 // pictures and videos. So without LLM_HF_TOKEN it's closed, rather than quietly using the other one.
 
 import "server-only";
-import { DAILY_MESSAGES, LIMITS, MODELS, usualTokens, type ChatBody, type Finish, type PantheonModel, type ReplyEvent, type Turn } from "../pantheon";
+import { DAILY_MESSAGES, LIMITS, MODELS, usualTokens, type ChatBody, type Finish, type PantheonModel, type ReplyEvent, type ToolUse, type Turn } from "../pantheon";
 import { readQuota } from "./gpu-budget";
 import { callSpace, streamSpace } from "./gradio";
 import { DAY } from "./guard";
@@ -124,6 +124,13 @@ export function readChat(raw: unknown): ChatBody | null {
 
 const FINISHES: Finish[] = ["stop", "length", "time"];
 
+/** A tool the model used, as the API reports it. A calculator's input is its one sum. */
+function toolUse(e: Record<string, unknown>): ToolUse {
+  const input = (e.input ?? {}) as Record<string, unknown>;
+  const shown = typeof input.expression === "string" ? input.expression : JSON.stringify(input);
+  return { name: text(e.name, 64), input: shown.slice(0, 500), output: text(e.output, 500), ok: e.ok === true };
+}
+
 /** Asks the model, and yields its reply as it's written. Always ends with "done" or "error". */
 export async function* reply(chat: ChatBody, model: PantheonModel, signal: AbortSignal, timeoutMs: number): AsyncGenerator<ReplyEvent> {
   const { system, temperature, topP, maxTokens } = chat.settings;
@@ -135,11 +142,12 @@ export async function* reply(chat: ChatBody, model: PantheonModel, signal: Abort
     ...(topP !== null && { top_p: topP }),
   };
   const said = { reasoning: "", text: "" };
+  const tools: ToolUse[] = [];
   for await (const got of streamSpace(spaceUrl(), "chat", [request], { signal, timeoutMs, tag: "pantheon", token: token() })) {
     if ("error" in got) {
       // out of time with something written: keep it
       if (got.error === "timeout" && (said.text || said.reasoning))
-        return yield { type: "done", finish: "time", ...said, tokens: 0 };
+        return yield { type: "done", finish: "time", ...said, tools, tokens: 0 };
       return yield trouble(got.error === "quota" ? "quota" : got.error === "not_connected" ? "closed" : got.error === "timeout" ? "slow" : got.error);
     }
     const e = (got.value ?? {}) as Record<string, unknown>;
@@ -148,6 +156,10 @@ export async function* reply(chat: ChatBody, model: PantheonModel, signal: Abort
     else if ((e.type === "reasoning" || e.type === "text") && typeof e.text === "string") {
       said[e.type] += e.text;
       yield { type: e.type, text: e.text };
+    } else if (e.type === "tool") {
+      const tool = toolUse(e);
+      tools.push(tool);
+      yield { type: "tool", tool };
     } else if (e.type === "done") {
       const message = (e.message ?? {}) as Record<string, unknown>;
       return yield {
@@ -155,6 +167,7 @@ export async function* reply(chat: ChatBody, model: PantheonModel, signal: Abort
         finish: FINISHES.find((f) => f === e.finish) ?? "stop",
         text: typeof message.content === "string" ? message.content : said.text,
         reasoning: typeof message.reasoning === "string" ? message.reasoning : said.reasoning,
+        tools,
         tokens: num((e.usage as Record<string, unknown> | undefined)?.completion_tokens, 0),
       };
     } else if (e.type === "error") return yield trouble(String(e.error));

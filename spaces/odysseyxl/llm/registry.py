@@ -9,6 +9,7 @@ from pathlib import Path
 
 FILE = Path(__file__).resolve().parent.parent / "llms.json"
 RUNTIMES = ("transformers", "llama.cpp")
+TOOLS = ("calculator",)
 SIZES = ("large", "xlarge")
 
 
@@ -29,6 +30,10 @@ class LLM:
     max_output: int = 4096
     # what the model writes around its thinking, e.g. ["<think>", "</think>"], if it thinks out loud
     reasoning: tuple[str, str] | None = None
+    # The tools it can use (tools.py), e.g. ["calculator"], if its chat template knows about tools
+    tools: tuple[str, ...] = ()
+    # what the model writes around a call to one
+    tool_call: tuple[str, str] = ("<tool_call>", "</tool_call>")
     # the system message for a conversation that doesn't start with one of its own
     system: str = ""
     # sampling settings used when a request doesn't give its own
@@ -55,11 +60,15 @@ class LLM:
             raise ValueError("llama.cpp needs `file`, the GGUF to run")
         if self.gpu not in SIZES:
             raise ValueError(f"gpu {self.gpu!r}: use one of {', '.join(SIZES)}")
-        if self.reasoning is not None:
-            markers = tuple(self.reasoning)
-            if len(markers) != 2 or not all(isinstance(m, str) and m for m in markers):
-                raise ValueError("reasoning: give the two markers, before and after")
-            object.__setattr__(self, "reasoning", markers)
+        for name in ("reasoning", "tool_call"):
+            if (markers := getattr(self, name)) is not None:
+                markers = tuple(markers)
+                if len(markers) != 2 or not all(isinstance(m, str) and m for m in markers):
+                    raise ValueError(f"{name}: give the two markers, before and after")
+                object.__setattr__(self, name, markers)
+        if not isinstance(self.tools, (list, tuple)) or any(t not in TOOLS for t in self.tools):
+            raise ValueError(f"tools: give a list of any of {', '.join(TOOLS)}")
+        object.__setattr__(self, "tools", tuple(self.tools))
         if not 0 < self.max_output < self.context:
             raise ValueError("max_output must be less than context")
         if self.load_seconds <= 0 or self.tokens_per_second <= 0:
@@ -75,6 +84,7 @@ class LLM:
             "context": self.context,
             "max_output": self.max_output,
             "reasoning": self.reasoning is not None,
+            "tools": list(self.tools),
             "system": self.system,
             "defaults": self.defaults,
         }

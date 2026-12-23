@@ -1,13 +1,15 @@
 """Runs a language model on the GPU and streams what it writes.
 
-Every runtime has the same `stream(messages, options, deadline)`, a generator of dicts:
+Every runtime has the same `stream(messages, options, deadline, tools)`, a generator of dicts:
 
   {"prompt_tokens": 42, "max_tokens": 1024, "thinking": False, "load_seconds": 6.1}   once, when it starts
   {"text": "..."}                                                                     as it writes
   {"finish": "stop" | "length" | "time", "completion_tokens": 310}                    once, at the end
 
 `thinking` means the model's chat template already opened its thinking. A request the model can't take raises
-BadChat. To support another engine, write a class with `stream` and add it to RUNTIMES (and registry.py).
+BadChat. `tools` are descriptions for the chat template (tools.py). `stream` can be called again to carry on a
+conversation without loading the model again; `close` ends it. To support another engine, write a class with
+both and add it to RUNTIMES (and registry.py).
 """
 
 from __future__ import annotations
@@ -94,7 +96,10 @@ class Transformers:
         Transformers.held = (key, net, tokenizer)
         return net, tokenizer
 
-    def stream(self, messages: list[dict], options: dict, deadline: float):
+    def close(self) -> None:
+        """The model stays on the GPU, for the next request."""
+
+    def stream(self, messages: list[dict], options: dict, deadline: float, tools: list[dict] | None = None):
         import torch
         from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
 
@@ -102,7 +107,7 @@ class Transformers:
         net, tokenizer = self.load()
         load_seconds = time.perf_counter() - started
         try:
-            prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            prompt = tokenizer.apply_chat_template(messages, tools=tools or None, tokenize=False, add_generation_prompt=True)
         except Exception as e:  # noqa: BLE001  (templates raise their own errors, e.g. for a role they don't have)
             raise BadChat(f"{self.model.name} can't take this conversation: {str(e)[:200]}") from None
         # the template already wrote the special tokens
@@ -203,39 +208,51 @@ def llama_program() -> tuple[str, dict]:
 
 
 class LlamaCpp:
-    """llama-server, for one reply: started, asked and stopped, so it never outlives its GPU time."""
+    """llama-server, for one request: started when it's first asked, and stopped by `close`, so it never outlives
+    its GPU time."""
 
     def __init__(self, model: LLM, path: Path):
         self.model, self.file = model, path / model.file
+        self.process: subprocess.Popen | None = None
 
-    def stream(self, messages: list[dict], options: dict, deadline: float):
+    def stream(self, messages: list[dict], options: dict, deadline: float, tools: list[dict] | None = None):
         started = time.perf_counter()
+        try:
+            if self.process is None:
+                self._start()
+                self._wait(self.process, deadline)
+            yield from self._reply(messages, options, deadline, round(time.perf_counter() - started, 1), tools)
+        except BadChat:
+            raise
+        except Exception:
+            if self.process:
+                self.log.seek(0)
+                print(f"[llm] llama-server output:\n{self.log.read()[-3000:]}", flush=True)
+            raise
+
+    def _start(self) -> None:
         program, env = llama_program()
         port = free_port()
         self.url = f"http://127.0.0.1:{port}"
-        with tempfile.TemporaryFile(mode="w+") as log:
-            process = subprocess.Popen(
-                [program, "-m", str(self.file), "--host", "127.0.0.1", "--port", str(port), "-ngl", "999",
-                 "-c", str(self.model.context), "--parallel", "1", "--jinja",
-                 # Read the file through the computer's memory, where store.py keeps it. The default goes to the
-                 # disk every time: 38 s for 8 GB.
-                 "--load-mode", "mmap"],
-                env=env, stdout=log, stderr=subprocess.STDOUT)
-            try:
-                self._wait(process, deadline)
-                yield from self._reply(messages, options, deadline, round(time.perf_counter() - started, 1))
-            except BadChat:
-                raise
-            except Exception:
-                log.seek(0)
-                print(f"[llm] llama-server output:\n{log.read()[-3000:]}", flush=True)
-                raise
-            finally:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+        self.log = tempfile.TemporaryFile(mode="w+")
+        self.process = subprocess.Popen(
+            [program, "-m", str(self.file), "--host", "127.0.0.1", "--port", str(port), "-ngl", "999",
+             "-c", str(self.model.context), "--parallel", "1", "--jinja",
+             # Read the file through the computer's memory, where store.py keeps it. The default goes to the
+             # disk every time: 38 s for 8 GB.
+             "--load-mode", "mmap"],
+            env=env, stdout=self.log, stderr=subprocess.STDOUT)
+
+    def close(self) -> None:
+        if self.process is None:
+            return
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+        self.log.close()
+        self.process = None
 
     def _wait(self, process, deadline: float) -> None:
         while True:
@@ -255,9 +272,13 @@ class LlamaCpp:
         req = urllib.request.Request(self.url + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
         return urllib.request.urlopen(req, timeout=timeout)
 
-    def _reply(self, messages: list[dict], options: dict, deadline: float, load_seconds: float):
+    def _reply(self, messages: list[dict], options: dict, deadline: float, load_seconds: float, tools: list[dict] | None):
+        # it wants a call's arguments as text, and an id to match each result to its call
+        messages = [{**m, "tool_calls": [
+            {**c, "id": f"call{i}", "function": {**c["function"], "arguments": json.dumps(c["function"]["arguments"])}}
+            for i, c in enumerate(m["tool_calls"])]} if m.get("tool_calls") else m for m in messages]
         try:
-            with self._post("/apply-template", {"messages": messages}, 20) as res:
+            with self._post("/apply-template", {"messages": messages, **({"tools": tools} if tools else {})}, 20) as res:
                 prompt = json.load(res)["prompt"]
         except urllib.error.HTTPError as e:
             raise BadChat(f"{self.model.name} can't take this conversation: {e.read().decode(errors='replace')[:200]}") from None

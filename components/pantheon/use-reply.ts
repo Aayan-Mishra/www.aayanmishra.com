@@ -4,13 +4,13 @@
 // starting up it asks again by itself, for as long as that should take.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatBody, ReplyEvent } from "@/lib/pantheon";
+import type { ChatBody, ReplyEvent, ToolUse } from "@/lib/pantheon";
 import { uid } from "@/lib/utils";
 import type { Answered } from "./chats";
 
-/** What a reply is doing: waiting for the model to wake up, or for a GPU; thinking out loud; writing. */
-export type Stage = "waking" | "waiting" | "thinking" | "writing";
-export type Live = { stage: Stage; model: string; text: string; reasoning: string; began: number; thought?: number };
+/** What a reply is doing: waiting for the model to wake up, or for a GPU; thinking out loud; using a tool; writing. */
+export type Stage = "waking" | "waiting" | "thinking" | "solving" | "writing";
+export type Live = { stage: Stage; model: string; text: string; reasoning: string; tools: ToolUse[]; began: number; thought?: number };
 
 const ASK_AGAIN_MS = 8_000;
 const WAKE_MS = 10 * 60_000;
@@ -51,7 +51,7 @@ export function useReply() {
     running.current?.abort();
     const mine = new AbortController();
     running.current = mine;
-    const now: Live = { stage: "waiting", model: body.model, text: "", reasoning: "", began: Date.now() };
+    const now: Live = { stage: "waiting", model: body.model, text: "", reasoning: "", tools: [], began: Date.now() };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = (soon = false) => {
       if (running.current !== mine) return;
@@ -61,8 +61,9 @@ export function useReply() {
         if (running.current === mine) setLive({ ...now });
       }, SHOW_EVERY_MS);
     };
-    const message = (more: Partial<Answered>): Answered => ({ id: uid(), role: "assistant", model: body.model, text: now.text, reasoning: now.reasoning, thought: now.thought, ...more });
+    const message = (more: Partial<Answered>): Answered => ({ id: uid(), role: "assistant", model: body.model, text: now.text, reasoning: now.reasoning, thought: now.thought, ...(now.tools.length && { tools: now.tools }), ...more });
     let thinkingSince = 0;
+    let loadedAt = 0;
     let writingSince = 0; // from its first word, so its speed doesn't count the wait for a GPU
     const doneThinking = () => {
       if (thinkingSince && now.thought === undefined) now.thought = (Date.now() - thinkingSince) / 1000;
@@ -74,6 +75,14 @@ export function useReply() {
       for await (const e of events(res)) {
         if (e.type === "start") {
           now.stage = "waiting";
+          show();
+        } else if (e.type === "loaded") {
+          loadedAt = Date.now();
+        } else if (e.type === "tool") {
+          // asking for it took writing too, which isn't shown
+          writingSince ||= loadedAt;
+          now.stage = "solving";
+          now.tools = [...now.tools, e.tool];
           show();
         } else if (e.type === "reasoning") {
           writingSince ||= thinkingSince ||= Date.now();
@@ -88,7 +97,7 @@ export function useReply() {
           show(true);
         } else if (e.type === "done") {
           doneThinking();
-          return message({ text: e.text, reasoning: e.reasoning, finish: e.finish, tokens: e.tokens, seconds: writingSince && (Date.now() - writingSince) / 1000, thought: e.reasoning ? now.thought : undefined });
+          return message({ text: e.text, reasoning: e.reasoning, ...(e.tools.length && { tools: e.tools }), finish: e.finish, tokens: e.tokens, seconds: writingSince && (Date.now() - writingSince) / 1000, thought: e.reasoning ? now.thought : undefined });
         } else if (e.type === "error") {
           if (e.error === "waking") return "again";
           return message({ error: { why: e.error, message: e.message } });

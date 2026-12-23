@@ -65,6 +65,8 @@ model's class comes from its `config.json`, and the chat format from its own cha
 |---|---|
 | `file` | A GGUF file in the repo. It runs in llama.cpp; without one, the repo runs in Transformers |
 | `reasoning` | What the model writes around its thinking, such as `["<think>", "</think>"]` |
+| `tools` | Tools it can use while it writes: `["calculator"]`. Its chat template has to know about tools |
+| `tool_call` | What the model writes around a call to one, if it isn't `["<tool_call>", "</tool_call>"]` |
 | `system` | The system message for a chat that doesn't start with its own |
 | `context`, `max_output` | The most tokens for a whole conversation (8192), and for one reply (4096) |
 | `defaults` | Its own `temperature`, `top_p`, `top_k` and `repetition_penalty` |
@@ -121,6 +123,16 @@ curl -sN https://<owner>-<space>.hf.space/gradio_api/call/chat/<event_id> -H "Au
 `max_tokens`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `seed` and `stop` are optional. The top of
 [`llm/service.py`](llm/service.py) lists every event and error. `chat_models` lists the models, their
 settings and whether each is ready.
+
+A model with `tools` uses them by itself, in the middle of its reply and in the same turn on the GPU. Each use is
+an event of its own, and they're all listed again in `done`:
+
+```json
+{"type": "tool", "name": "calculator", "input": {"expression": "17 * 24"}, "output": "408", "ok": true}
+```
+
+Send `"tools": []` for a reply without them. The calculator ([`llm/calculator.py`](llm/calculator.py)) has its own
+small parser and never runs what a model writes as code. To add a tool, see [`llm/tools.py`](llm/tools.py).
 
 ### 2K upscaling
 

@@ -17,7 +17,7 @@ export type PantheonModel = {
 };
 
 export const MODELS: PantheonModel[] = [
-  { id: "athena-3-14b", name: "Athena-3 14B", about: "An all-rounder for writing, code and questions.", reasoning: false, maxOutput: 4096, temperature: 0.7, topP: 0.8 },
+  { id: "athena-3-14b", name: "Athena-3 14B", about: "An all-rounder for writing, code and questions, with a calculator.", reasoning: false, maxOutput: 4096, temperature: 0.7, topP: 0.8 },
   { id: "atlas-flash-7b", name: "Atlas Flash 7B Preview", about: "Thinks before it answers. Quick at maths and code.", reasoning: true, maxOutput: 4096, temperature: 0.6, topP: 0.95 },
   { id: "atlas-pro-7b", name: "Atlas Pro 7B Preview", about: "Thinks for longer, for harder problems.", reasoning: true, maxOutput: 4096, temperature: 0.6, topP: 0.95 },
 ];
@@ -40,6 +40,9 @@ export type ChatBody = { model: string; messages: Turn[]; settings: Settings };
 /** Why a reply ended: it was finished, it reached its longest, or time ran out. */
 export type Finish = "stop" | "length" | "time";
 
+/** Something a model used while it wrote, and what came of it: "17 * 24" and "408" for a calculator. */
+export type ToolUse = { name: string; input: string; output: string; ok: boolean };
+
 /** Why there's no reply. "waking" is worth asking again in a moment; the page does that by itself. */
 export type Trouble = "waking" | "limited" | "used-up" | "quota" | "too-long" | "signed-out" | "closed" | "failed";
 
@@ -49,8 +52,10 @@ export type ReplyEvent =
   /** the model is on the GPU */
   | { type: "loaded" }
   | { type: "reasoning" | "text"; text: string }
+  /** it used a tool, and carries on with the result */
+  | { type: "tool"; tool: ToolUse }
   /** the whole reply: keep this, not what was streamed (a model can end without closing its thinking) */
-  | { type: "done"; finish: Finish; text: string; reasoning: string; tokens: number }
+  | { type: "done"; finish: Finish; text: string; reasoning: string; tools: ToolUse[]; tokens: number }
   | { type: "error"; error: Trouble; message: string };
 
 /** What a request may contain. The page keeps to these, and the server refuses anything past them. */

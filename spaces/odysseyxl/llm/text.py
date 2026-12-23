@@ -2,7 +2,38 @@
 
 from __future__ import annotations
 
+import re
+
 REASONING, TEXT = "reasoning", "text"
+
+
+def held(text: str, marks: list[str]) -> int:
+    """How much of the end of the text could still turn into one of the marks."""
+    longest = max((len(m) for m in marks), default=1) - 1
+    for n in range(min(longest, len(text)), 0, -1):
+        if any(m.startswith(text[-n:]) for m in marks if len(m) > n):
+            return n
+    return 0
+
+
+# A number that isn't a label: the 12 in "Step 1 is 12", but not the 1
+AMOUNT = re.compile(r"(?<![a-z\d.])(?<!step )(?<!part )(?<!case )(?<!question )(?<!problem )(?<!example )(?<!method )(?<!option )"
+                    r"\d[\d.,]*", re.I)
+
+
+def without_drafts(parts: list[str]) -> list[str]:
+    """What a model wrote between using tools, leaving out what it then wrote again. Some write their whole answer
+    with guessed numbers, work the numbers out, and write it all once more with the right ones."""
+    def sentences(text: str) -> list[str]:
+        text = re.sub(r"^\s*(\d+)[.)]\s+", r"item\1 ", text, flags=re.M)  # in a list, the number is a label too
+        found = re.split(r"(?<=[.!?:])\s+|\n+", text)
+        return [AMOUNT.sub("#", s).strip(" .").lower() for s in found if s.strip()]
+
+    def again(part: str, later: str) -> bool:
+        mine, theirs = sentences(part), set(sentences(later))
+        return bool(mine) and sum(s in theirs for s in mine) >= 0.6 * len(mine)
+
+    return [p for i, p in enumerate(parts) if p.strip() and not any(again(p, later) for later in parts[i + 1:])]
 
 
 class Splitter:
@@ -32,7 +63,7 @@ class Splitter:
             marks = self._marks()
             hits = [(at, -len(m), m) for m in marks if (at := self.buf.find(m)) >= 0]
             if not hits:
-                keep = self._held(marks)
+                keep = held(self.buf, marks)
                 self._emit(out, self.buf[: len(self.buf) - keep])
                 self.buf = self.buf[len(self.buf) - keep:]
                 return out
@@ -63,14 +94,6 @@ class Splitter:
         if self.state == REASONING:
             return [self.close]
         return [*([self.open] if self.may_open else []), *self.stops]
-
-    def _held(self, marks: list[str]) -> int:
-        """How much of the end of the buffer could still turn into a mark."""
-        longest = max((len(m) for m in marks), default=1) - 1
-        for n in range(min(longest, len(self.buf)), 0, -1):
-            if any(m.startswith(self.buf[-n:]) for m in marks if len(m) > n):
-                return n
-        return 0
 
     def _emit(self, out: list[tuple[str, str]], text: str) -> None:
         if self.fresh:

@@ -5,7 +5,7 @@
 // write over each other's. The site never stores them.
 
 import { useCallback, useEffect, useState } from "react";
-import type { Finish, Trouble } from "@/lib/pantheon";
+import type { Finish, ToolUse, Trouble } from "@/lib/pantheon";
 
 export type TextFile = { name: string; text: string };
 export type Asked = { id: string; role: "user"; text: string; files?: TextFile[] };
@@ -18,6 +18,8 @@ export type Answered = {
   reasoning: string;
   /** seconds it spent thinking, for models that do */
   thought?: number;
+  /** what it used on the way, such as a calculator */
+  tools?: ToolUse[];
   finish?: Finish | "stopped";
   tokens?: number;
   /** seconds it spent writing, thinking included */

@@ -4,19 +4,23 @@ A request looks like OpenAI's chat completions:
 
   {"model": "athena-3-14b", "messages": [{"role": "user", "content": "Hi"}],
    "max_tokens": 1024, "temperature": 0.7, "top_p": 0.9, "top_k": 40, "repetition_penalty": 1.0,
-   "seed": 7, "stop": ["\\n\\n"]}
+   "seed": 7, "stop": ["\\n\\n"], "tools": ["calculator"]}
 
-Only `model` and `messages` are needed. The events, in order:
+Only `model` and `messages` are needed. A model that has tools (`chat_models` says which) uses them when it wants
+to; send `tools` to choose which, or [] for none. The events, in order:
 
   {"type": "start", "model": "athena-3-14b"}             the request is fine, and waiting for a GPU
   {"type": "loaded", "seconds": 6.1, "prompt_tokens": 42}  the model is on the GPU
   {"type": "reasoning", "text": "..."}                   its thinking, for models that think out loud
   {"type": "text", "text": "..."}                        its answer
+  {"type": "tool", "name": "calculator", "input": {"expression": "17 * 24"}, "output": "408", "ok": true}
+                                                         a tool it used; what it writes next can use the result
   {"type": "done", "finish": "stop" | "length" | "time", "message": {"role": "assistant", "content": "...",
-   "reasoning": "..."}, "usage": {"prompt_tokens": 42, "completion_tokens": 310}, "seconds": 12.3}
+   "reasoning": "..."}, "tools": [...], "usage": {"prompt_tokens": 42, "completion_tokens": 310}, "seconds": 12.3}
 
-Keep the message in "done": a model can end without ever closing its thinking, and then what was streamed as
-"reasoning" is the answer, and is the message's `content`.
+Keep the message in "done", not what was streamed. A model can end without ever closing its thinking, and then what
+was streamed as "reasoning" is the answer, and is the message's `content`. And one that writes its answer, uses a
+tool and then writes it again has only the last one there.
 
 Or, at any point, {"type": "error", "error": "bad_request" | "unknown_model" | "not_ready" | "quota" | "failed",
 "message": "..."}, which is the last event.
@@ -33,7 +37,8 @@ import spaces
 from . import registry
 from .runtimes import RUNTIMES, BadChat
 from .store import Store
-from .text import Splitter
+from .text import Splitter, without_drafts
+from .tools import converse
 
 MODELS = registry.load()
 STORE = Store(MODELS)
@@ -105,6 +110,9 @@ def parse(request) -> tuple[registry.LLM, list[dict], dict]:
     stops = [stops] if isinstance(stops, str) else stops
     if not isinstance(stops, list) or len(stops) > 4 or not all(isinstance(s, str) and 0 < len(s) <= 100 for s in stops):
         raise Refused("bad_request", "`stop` can be up to 4 strings of up to 100 characters.")
+    tools = list(model.tools) if request.get("tools") is None else request["tools"]
+    if not isinstance(tools, list) or any(t not in model.tools for t in tools):
+        raise Refused("bad_request", f"`tools` can be a list of any of: {', '.join(model.tools)}." if model.tools else f"{model.name} doesn't use tools.")
     seed = request.get("seed")
     options = {
         "max_tokens": int(number(request, "max_tokens", min(DEFAULT_MAX_TOKENS, model.max_output), 1, model.max_output)),
@@ -114,6 +122,7 @@ def parse(request) -> tuple[registry.LLM, list[dict], dict]:
         "repetition_penalty": float(number(request, "repetition_penalty", defaults.get("repetition_penalty", 1.0), 0.5, 2)),
         "seed": int(number(request, "seed", 0, 0, 2**31 - 1)) if seed is not None else random.randrange(2**31),
         "stop": stops,
+        "tools": tools,
     }
     return model, messages, options
 
@@ -132,10 +141,13 @@ def run(model_id: str, messages: list[dict], options: dict):
     started = time.perf_counter()
     model = MODELS[model_id]
     deadline = started + booking(model_id, messages, options) - MARGIN_SECONDS
+    engine = RUNTIMES[model.runtime](model, STORE.path(model))
     try:
-        yield from RUNTIMES[model.runtime](model, STORE.path(model)).stream(messages, options, deadline)
+        yield from converse(engine, model, messages, options, deadline)
     except BadChat as e:
         yield {"refused": str(e)}
+    finally:
+        engine.close()
 
 
 # A GPU's size is fixed when a function is decorated, so there's one for each.
@@ -179,10 +191,20 @@ def reply(model: registry.LLM, messages: list[dict], options: dict, started: flo
     raw = (run_xlarge if model.gpu == "xlarge" else run_large)(model.id, messages, options)
     split = Splitter(model.reasoning, options["stop"])
     said = {"reasoning": "", "text": ""}
+    parts = [""]  # its text again, in a piece for each time it carried on after using a tool
     waiting: list[tuple[str, str]] = []
     sent = time.perf_counter()
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
     finish = "stop"
+    tools: list[dict] = []
+    gap = ""  # goes before the next text: after using a tool, a model starts a new paragraph
+
+    def take(pieces: list[tuple[str, str]]) -> None:
+        nonlocal gap
+        for kind, text in pieces:
+            if kind == "text":
+                text, gap = gap + text, ""
+            waiting.append((kind, text))
 
     def flush():
         """What's waiting, with neighbours of the same kind joined up."""
@@ -197,6 +219,8 @@ def reply(model: registry.LLM, messages: list[dict], options: dict, started: flo
         sent = time.perf_counter()
         for kind, text in joined:
             said[kind] += text
+            if kind == "text":
+                parts[-1] += text
             yield {"type": kind, "text": text}
 
     try:
@@ -204,12 +228,24 @@ def reply(model: registry.LLM, messages: list[dict], options: dict, started: flo
             if "refused" in event:
                 raise Refused("bad_request", event["refused"])
             if "prompt_tokens" in event:
-                usage["prompt_tokens"] = event["prompt_tokens"]
+                if usage["prompt_tokens"]:  # it comes again each time the model carries on after a tool
+                    take(split.finish())
+                    yield from flush()
+                    so_far = said["text"]
+                    gap = "\n\n"[len(so_far) - len(so_far.rstrip("\n")):] if so_far.strip() else ""
+                    parts.append("")
+                else:
+                    usage["prompt_tokens"] = event["prompt_tokens"]
+                    yield {"type": "loaded", "seconds": event["load_seconds"], "prompt_tokens": event["prompt_tokens"]}
                 split = Splitter(model.reasoning, options["stop"], thinking=event["thinking"])
-                yield {"type": "loaded", "seconds": event["load_seconds"], "prompt_tokens": event["prompt_tokens"]}
+            elif "tool" in event:
+                take(split.finish())
+                yield from flush()
+                tools.append(event["tool"])
+                yield {"type": "tool", **event["tool"]}
             elif "text" in event:
                 usage["completion_tokens"] += 1  # close enough if it's stopped early; the runtime's count replaces it
-                waiting += split.feed(event["text"])
+                take(split.feed(event["text"]))
                 if split.stopped:
                     break
                 if time.perf_counter() - sent >= SEND_EVERY:
@@ -219,16 +255,19 @@ def reply(model: registry.LLM, messages: list[dict], options: dict, started: flo
                 usage["completion_tokens"] = event["completion_tokens"]
     finally:
         raw.close()  # frees the GPU, also when the caller has gone away
-    waiting += split.finish()
+    take(split.finish())
     yield from flush()
     if finish == "stop" and not said["text"].strip():
         # It opened its thinking, never closed it, and ended there: that was the answer
         said = {"reasoning": "", "text": said["reasoning"]}
+    elif len(kept := without_drafts(parts)) < sum(bool(p.strip()) for p in parts):
+        said["text"] = "\n\n".join(p.strip() for p in kept)
     yield {
         "type": "done",
         "finish": finish,
         "message": {"role": "assistant", "content": said["text"].rstrip(),
                     **({"reasoning": said["reasoning"].rstrip()} if model.reasoning else {})},
+        **({"tools": tools} if model.tools else {}),
         "usage": usage,
         "seconds": round(time.perf_counter() - started, 1),
     }
