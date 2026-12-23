@@ -1,10 +1,11 @@
-"""OdysseyXL 3.0 on Hugging Face ZeroGPU, and 2K upscaling for Odyssey Pro's videos.
+"""OdysseyXL 3.0, language models and 2K video upscaling on Hugging Face ZeroGPU.
 
-A demo for people, and a small JSON API for Bloom, the agent on aayanmishra.com.
+A demo for people, and a small JSON API for aayanmishra.com.
 
-OdysseyXL 3.0 (about 7 GB) stays in memory and goes onto the GPU only while it draws, so the upscaler has
-the GPU to itself. The upscaler (NVIDIA's Open-H3-Regenerate-2K-IC, see upscaler.py) downloads in the
-background after startup; images work straight away.
+OdysseyXL 3.0 (about 7 GB) stays in memory and goes onto the GPU only while it draws, so the others have
+the GPU to themselves. The language models (llms.json, see llm/) download in the background after startup;
+images work straight away. The upscaler (NVIDIA's Open-H3-Regenerate-2K-IC, see upscaler.py) is off unless
+UPSCALER_DOWNLOAD=on: the disk doesn't hold both it and the language models, so that switches them off.
 
 API (Gradio's HTTP API; send `Authorization: Bearer hf_...` so GPU time counts against that account)
 
@@ -27,7 +28,16 @@ API (Gradio's HTTP API; send `Authorization: Bearer hf_...` so GPU time counts a
 
   POST /gradio_api/call/models  {"data": []}  -> the model, with its defaults
 
-  2K upscaling, for clips up to 16 s that Odyssey Pro filmed at 1344×768 (upload the MP4 first with
+  Language models:
+
+  POST /gradio_api/call/chat_models {"data": []}
+       -> [{"id": "athena-3-14b", "name": "...", "context": 32768, "max_output": 4096, "reasoning": false,
+            "defaults": {...}, "status": {"stage": "waiting" | "downloading" | "ready" | "failed" | "off", ...}}]
+  POST /gradio_api/call/chat {"data": [{"model": "athena-3-14b", "messages": [{"role": "user", "content": "Hi"}]}]}
+       -> streams: each "generating" event's data is a one-item list with one of the events described at the top
+          of llm/service.py. "complete" repeats the last one, which is always "done" or "error".
+
+  2K upscaling, for 1344×768 clips of 5 to 16 s (upload the MP4 first with
   POST /gradio_api/upload, then pass {"path": <uploaded path>, "meta": {"_type": "gradio.FileData"}}):
 
   POST /gradio_api/call/upscale_start  {"data": [video, prompt, seed, job]}
@@ -70,6 +80,7 @@ from diffusers import (
 from transformers import pipeline as hf_pipeline
 
 import upscaler
+from llm import service as llms
 
 
 @dataclass(frozen=True)
@@ -141,6 +152,10 @@ safety = hf_pipeline("image-classification", model=SAFETY_MODEL, device="cpu")
 
 DEFAULT = MODEL
 upscaler.start_background()
+if upscaler.wanted():
+    llms.STORE.switch_off("the 2K upscaler is using the disk")
+else:
+    llms.STORE.start()
 print(f"[startup] torch {torch.__version__}, OdysseyXL 3.0 loaded", flush=True)
 
 
@@ -329,7 +344,7 @@ def check_upscale(video, prompt) -> tuple[str, str]:
     except Exception:  # noqa: BLE001
         raise UpscaleRefused("bad_request", "That isn't a video this can read.") from None
     if not UPSCALE_MIN_SECONDS <= seconds <= UPSCALE_MAX_SECONDS or width <= height:
-        raise UpscaleRefused("bad_request", "Send a landscape clip of 5 to 16 seconds, like Odyssey Pro's 1344×768 ones.")
+        raise UpscaleRefused("bad_request", "Send a landscape clip of 5 to 16 seconds, ideally 1344×768.")
     return path, prompt
 
 
@@ -468,9 +483,9 @@ with gr.Blocks(title="OdysseyXL") as demo:
             with gr.Column(scale=3):
                 image_out = gr.Image(label="Image", format="webp", show_label=False, height=640)
                 info_out = gr.Markdown(elem_classes="info")
-    with gr.Tab("2K upscale"):
+    with gr.Tab("2K upscale", visible=upscaler.wanted()):
         gr.Markdown(
-            "Redraws a 1344×768 clip from Odyssey Pro at 2560×1440 with NVIDIA's "
+            "Redraws a 1344×768 clip at 2560×1440 with NVIDIA's "
             "[Open-H3-Regenerate-2K-IC](https://nvlabs.github.io/Sana/Open-H3-Regenerate-2K/#ic), keeping its "
             "faces, text, timing and sound. It takes several minutes on the biggest ZeroGPU GPU.",
             elem_classes="info",
@@ -512,12 +527,18 @@ with gr.Blocks(title="OdysseyXL") as demo:
         # and the API reaches these only indirectly, so they're wired up here as well.
         gpu_text, gpu_number = gr.Textbox(), gr.Number(precision=0)
         render_go, upscale_go = gr.Button(), gr.Button()
+        chat_in, gpu_messages, gpu_options = gr.JSON(label="request"), gr.JSON(), gr.JSON()
+        chat_go, chat_models_go, large_go, xlarge_go = gr.Button(), gr.Button(), gr.Button(), gr.Button()
     api_go.click(generate_api, api_in, api_out, api_name="generate", concurrency_limit=1)
     models_go.click(models_api, None, api_out, api_name="models")
     upscaler_go.click(upscaler_api, None, api_out, api_name="upscaler")
     up_start_go.click(upscale_start_api, [up_file, up_prompt, up_seed, up_job], api_out, api_name="upscale_start",
                       concurrency_limit=1)
     up_result_go.click(upscale_result_api, [up_job], api_out, api_name="upscale_result", concurrency_limit=8)
+    chat_go.click(llms.chat_api, chat_in, api_out, api_name="chat", concurrency_limit=2)
+    chat_models_go.click(llms.models_api, None, api_out, api_name="chat_models", concurrency_limit=8)
+    for go_, run_ in ((large_go, llms.run_large), (xlarge_go, llms.run_xlarge)):
+        go_.click(run_, [gpu_text, gpu_messages, gpu_options], api_out, api_visibility="private")
     render_go.click(render, [gpu_text], gpu_text, api_visibility="private")
     upscale_go.click(upscale_gpu, [gpu_text, gpu_text, gpu_number, gpu_text], None, api_visibility="private")
 

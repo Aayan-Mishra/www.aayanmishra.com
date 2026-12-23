@@ -1,0 +1,39 @@
+[
+  {
+    "id": "athena-3-14b",
+    "name": "Athena-3 14B",
+    "about": "The flagship: strong at STEM, and still writes naturally.",
+    "repo": "aayanmishra-ml/Athena-3-14B",
+    "revision": "62c2784d08d7a6f9df5fad25054807d7e9e33b56",
+    "context": 32768,
+    "system": "You are Athena-3, a language model made by Aayan Mishra. When asked who you are or who made you, say that. Only if asked what you are based on, say you were fine-tuned from Qwen2.5-14B-Instruct.",
+    "defaults": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "repetition_penalty": 1.05 },
+    "load_seconds": 25,
+    "tokens_per_second": 20
+  },
+  {
+    "id": "atlas-flash-7b",
+    "name": "Atlas Flash 7B Preview",
+    "about": "A quick reasoning model: it thinks a problem through before it answers.",
+    "repo": "aayanmishra-ml/Atlas-Flash-7B-Preview",
+    "revision": "d3d9a1e00c9c95e961ec8ec5f8e64e00b2cdb3a9",
+    "context": 32768,
+    "reasoning": ["<think>", "</think>"],
+    "defaults": { "temperature": 0.6, "top_p": 0.95 },
+    "load_seconds": 20,
+    "tokens_per_second": 30
+  },
+  {
+    "id": "atlas-pro-7b",
+    "name": "Atlas Pro 7B Preview",
+    "about": "Built on Atlas Flash, with more training on maths and conversation.",
+    "repo": "aayanmishra-ml/Atlas-Pro-7B-Preview-GGUF",
+    "revision": "4d71a6b44110132082845aafb4c6f8031666d19b",
+    "file": "Atlas-Pro-7B-Preview.Q8_0.gguf",
+    "context": 32768,
+    "reasoning": ["<think>", "</think>"],
+    "defaults": { "temperature": 0.6, "top_p": 0.95 },
+    "load_seconds": 20,
+    "tokens_per_second": 45
+  }
+]

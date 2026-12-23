@@ -1,13 +1,14 @@
-"""2K upscaling for Odyssey Pro's videos, with NVIDIA's Open-H3-Regenerate-2K-IC.
+"""2K video upscaling, with NVIDIA's Open-H3-Regenerate-2K-IC.
 
-Odyssey Pro films at 1344x768. This keeps that clip in MiniMax-H3's reference context while H3 redraws it
-at 2560x1440, so faces, lettering, timing and layout stay as they were and only the detail is new. The
-soundtrack is the clip's own.
+It keeps a 1344x768 clip in MiniMax-H3's reference context while H3 redraws it at 2560x1440, so faces,
+lettering, timing and layout stay as they were and only the detail is new. The soundtrack is the clip's own.
 
 None of NVIDIA's code is stored in this Space: at startup it's downloaded from GitHub at a pinned commit,
 and the weights (about 125 GB) from Hugging Face, in a background thread, so OdysseyXL serves images
 straight away. Until both are in place `state()` says so, and the upscale endpoint answers "not_ready".
-Set UPSCALER_DOWNLOAD=off to skip the download.
+
+It's off unless the Space variable UPSCALER_DOWNLOAD is "on". The disk doesn't hold both this and the
+language models (llm/), so switching it on switches them off.
 
 The text encoder is Qwen3-VL-32B-Instruct, byte for byte. Its 66.7 GB in bfloat16, beside the rest, ran this
 Space out of disk, so it's fetched as Qwen's own 8-bit copy (35.5 GB, the same tensors plus block scales)
@@ -146,9 +147,13 @@ def _prepare() -> None:
         _set("failed", repr(e)[:300])
 
 
+def wanted() -> bool:
+    return os.environ.get("UPSCALER_DOWNLOAD", "off").lower() == "on"
+
+
 def start_background() -> None:
-    if os.environ.get("UPSCALER_DOWNLOAD", "on").lower() == "off":
-        _set("off", "switched off (UPSCALER_DOWNLOAD=off)")
+    if not wanted():
+        _set("off", "switched off (set UPSCALER_DOWNLOAD=on to use it)")
         return
     ROOT.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=_prepare, name="upscaler-download", daemon=True).start()
