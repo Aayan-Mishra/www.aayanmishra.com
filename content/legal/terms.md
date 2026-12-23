@@ -1,16 +1,16 @@
 ---
 title: Terms of Service
-updated: 2026-12-21
+updated: 2026-12-23
 summary: The rules for using aayanmishra.com, Bloom, the picture and video tools, and Odyssey Playground.
 ---
 
-I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. These terms are the rules for using the site, including Bloom (the chat), the tools Bloom can use (OdysseyXL and Stallion), and Odyssey Playground, where you can use Odyssey Pro. By using the site you agree to them. If you don't agree, please don't use it.
+I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. These terms are the rules for using the site, including Bloom (the chat), the tools Bloom can use (OdysseyXL and Stallion), Odyssey Playground, where you can use Odyssey Pro, and Pantheon Playground, where you can talk to my language models (Athena and Atlas). By using the site you agree to them. If you don't agree, please don't use it.
 
 How the site handles your information is in the [Privacy Policy](/privacy).
 
 # Everything here is free and experimental
 
-The site and everything on it are free, and they're built and run by one person. Bloom, OdysseyXL, Odyssey Pro and Odyssey Playground are experiments: Odyssey Pro and the Playground are in alpha. That means:
+The site and everything on it are free, and they're built and run by one person. Bloom, OdysseyXL, Odyssey Pro, Athena, Atlas and the two Playgrounds are experiments: Odyssey Pro and the Playgrounds are in alpha. That means:
 
 - they can be wrong, slow, or not work at all;
 - they can change, pause or stop at any time, without notice;
@@ -25,6 +25,12 @@ You need to be at least 13 to sign in, and if you're under 18 you need a parent'
 While the Playground is being tested, I and any other admins can see what you ask for and what you make in it, to run the test, fix problems and stop misuse. The [Privacy Policy](/privacy) explains what's kept and for how long.
 
 While it's in beta, the Playground also has a [Testing Policy](/testing-policy), with extra rules for the people testing it: for example, what you make there can't be used commercially during the beta. Before you use the Playground, you're asked to confirm that you've read and accepted it, these terms and the Privacy Policy.
+
+# Pantheon Playground
+
+Pantheon Playground is part of the same invitation: the account, waitlist, age limits and policies above are for both, and everyone gets a number of messages a day.
+
+What the models say is written by a computer. They can be wrong, make things up, or say something you find offensive, and they aren't filtered the way Bloom is. Don't rely on them for medical, legal, financial or safety advice, and check anything that matters. You're responsible for what you ask them and what you do with the answers, and the rules below on using the site fairly are for them too.
 
 # Using the site fairly
 
@@ -52,6 +58,8 @@ Bloom and the image tools try to refuse things like these, and Bloom may end a c
 
 **Your requests.** You're responsible for what you type, ask for and send, and you must have the right to send it (for example, a photo you send to Stallion, or a reference picture you use in Odyssey Playground, should be yours, or one you're allowed to use). If a reference picture shows a person, they must be 18 or over and have agreed to it being used to make what you're asking for. I don't claim ownership of it.
 
+**What the language models write.** I don't claim ownership of what Athena and Atlas write for you in Pantheon Playground. Someone else asking the same thing may get the same answer.
+
 **Pictures and videos.** I don't claim ownership of the pictures and videos you make. You can use them for personal, non-commercial things, like sharing them, posting them or keeping them. Ask me first if you'd like to use them commercially, except for what you make in Odyssey Playground during its beta, which can't be used commercially (see the [Testing Policy](/testing-policy)).
 
 Some things to know:
@@ -66,7 +74,7 @@ Bloom is an AI. It answers questions about me and my work, but it can get things
 
 # My work
 
-The site's writing, blog posts, pictures, design, and the names and logos of Bloom, OdysseyXL, Odyssey Pro, Stallion and Odyssey Playground belong to me. You're welcome to read, share and link to them; please don't copy the site, its design or its logos as your own. Projects I've released as open source are covered by their own licences instead.
+The site's writing, blog posts, pictures, design, and the names and logos of Bloom, OdysseyXL, Odyssey Pro, Athena, Atlas, Stallion, Odyssey Playground and Pantheon Playground belong to me. You're welcome to read, share and link to them; please don't copy the site, its design or its logos as your own. Projects I've released as open source are covered by their own licences instead.
 
 # Other services
 

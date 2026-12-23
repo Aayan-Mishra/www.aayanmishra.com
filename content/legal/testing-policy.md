@@ -1,10 +1,10 @@
 ---
 title: Testing Policy
-updated: 2026-12-21
+updated: 2026-12-23
 summary: The extra rules for testing Odyssey Playground while it's in beta: what you can do with what you make, what stays confidential, and keeping it secure.
 ---
 
-Odyssey Playground is in beta, and you're one of the people testing it. This policy is the extra set of rules for that test. It adds to the [Terms of Service](/terms) and the [Privacy Policy](/privacy), which still apply in full. Where this policy is stricter about the Playground, this policy is the one that counts.
+Odyssey Playground is in beta, and you're one of the people testing it. So is Pantheon Playground, where you talk to my language models, and you can use both. This policy is the extra set of rules for that test. It adds to the [Terms of Service](/terms) and the [Privacy Policy](/privacy), which still apply in full. Where this policy is stricter about the Playground, this policy is the one that counts.
 
 Before you can use the Playground, you're asked to confirm that you've read and accepted all three.
 
@@ -24,6 +24,10 @@ In more detail:
 - **The watermark.** Everything the Playground makes carries the Odyssey Pro mark in its corner, and there's no way to turn it off during the beta. Don't crop, blur, cover or edit it out of anything you make.
 - **No commercial use.** While the Playground is in beta, don't use what you make in it for anything commercial: selling it, using it in ads, products or paid work, or anything else you or someone else is paid for. The Terms let you ask me about commercial use; for the Playground during the beta, the answer is no.
 - **Sharing.** You're welcome to share what you make on social media and elsewhere, with the watermark left in. Where the law or the platform asks you to, say it was made with AI.
+
+# Pantheon Playground
+
+The rules here about your part as a tester, copying and what stays confidential are for Pantheon Playground too. The ones about pictures, videos, watermarks and your Library are only for Odyssey Playground. You have a number of messages a day instead of a share of GPU time, and your chats are kept in your own browser, so I can't get them back for you if you lose them.
 
 # Reference pictures
 

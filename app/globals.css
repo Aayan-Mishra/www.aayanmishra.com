@@ -15,6 +15,11 @@
   --accent: #18181b;
   --accent-foreground: #fafafa;
   --dot: rgba(0, 0, 0, 0.07);
+  /* what an outcome is, for components/ui/thinking-orbs.tsx */
+  --info: #0284c7;
+  --success: #059669;
+  --warning: #d97706;
+  --destructive: #dc2626;
   color-scheme: light;
 }
 
@@ -30,6 +35,10 @@
   --accent: #fafafa;
   --accent-foreground: #09090b;
   --dot: rgba(255, 255, 255, 0.06);
+  --info: #38bdf8;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --destructive: #f87171;
   color-scheme: dark;
 }
 
@@ -129,6 +138,35 @@ html.custom-cursor :is(input, textarea, select, [contenteditable="true"]) {
   to {
     background-position: 0% 0;
   }
+}
+
+/* Maths in Pantheon Playground (components/pantheon/markdown.tsx). Browsers draw MathML themselves, but not every
+   one draws the box round a boxed answer, or lines up the columns of aligned equations. */
+.maths math {
+  font-size: 1.08em;
+}
+.maths mtd {
+  padding: 0.3em 0.5em;
+}
+.maths mtable[columnalign^="left"] mtd {
+  text-align: left;
+}
+.maths mtable[columnalign^="right left"] mtd {
+  padding-inline: 0;
+}
+.maths mtable[columnalign^="right left"] mtd:nth-child(odd) {
+  text-align: right;
+}
+.maths mtable[columnalign^="right left"] mtd:nth-child(even) {
+  text-align: left;
+}
+.maths mtable[columnalign^="right left"] mtd:nth-child(2n + 3) {
+  padding-left: 2em;
+}
+.maths menclose[notation~="box"] {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 0.3em 0.5em;
 }
 
 /* Odyssey Playground, while something is being made (components/playground/views.tsx): light passing

@@ -22,6 +22,8 @@ const contentSecurityPolicy = [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
+const permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()";
+
 const securityHeaders = [
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
   // no other site can show this one inside a frame (clickjacking)
@@ -31,7 +33,7 @@ const securityHeaders = [
   // other sites see only the domain a visitor came from, not the page
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // the site never needs these, so no script on it can ask for them
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+  { key: "Permissions-Policy", value: permissions },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000" }]),
 ];
@@ -50,7 +52,12 @@ const nextConfig: NextConfig = {
     return [{ source: "/aayan-mishra-resume-v1.pdf", destination: "/aayan-mishra-resume.pdf", permanent: true }];
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Pantheon Playground's voice input is the one thing here that uses the microphone (the browser still asks
+      // first). A page keeps the policy it was loaded with, so links to it are plain <a>s, not <Link>s.
+      { source: "/pantheon", headers: [{ key: "Permissions-Policy", value: permissions.replace("microphone=()", "microphone=(self)") }] },
+    ];
   },
 };
 

@@ -1,4 +1,4 @@
-// Runs before the Playground's pages (and only those): keeps a signed-in person's Supabase session
+// Runs before the two Playgrounds' pages (and only those): keeps a signed-in person's Supabase session
 // fresh. Pages can't save cookies, so without this a session would lapse after an hour. Who may see
 // what is checked again in each page and form, not here.
 
@@ -29,5 +29,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/playground/:path*"],
+  matcher: ["/playground/:path*", "/pantheon/:path*"],
 };

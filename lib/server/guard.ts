@@ -72,6 +72,15 @@ export const REFERENCE_LIMITS: Rule[] = [
   { windowMs: HOUR, max: 100 },
 ];
 
+// Pantheon Playground, per account. Every request, so asking whether a model has woken up yet can't be a flood;
+// messages in quick succession; and a day's messages (DAILY_MESSAGES in lib/pantheon.ts), which admins don't have.
+export const PANTHEON_REQUESTS: Rule[] = [{ windowMs: MINUTE, max: 30 }];
+export const PANTHEON_LIMITS: Rule[] = [
+  { windowMs: MINUTE, max: 8 },
+  { windowMs: HOUR, max: 60 },
+];
+export const DAY = 24 * HOUR;
+
 export function markEnded(conversationId: string, reason: EndReason) {
   ended.set(conversationId, { reason, at: Date.now() });
 }

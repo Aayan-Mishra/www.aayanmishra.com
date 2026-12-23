@@ -14,6 +14,7 @@ import type { Viewer as Person } from "@/lib/server/playground-access";
 import type { GpuLeft } from "@/lib/server/playground-gpu";
 import { cn } from "@/lib/utils";
 import { IconEditor } from "./icon-editor";
+import { PantheonLogo } from "@/components/pantheon/logo";
 import { PlaygroundLogo } from "./logo";
 
 import type { Page } from "./pages";
@@ -283,6 +284,11 @@ export function Shell({
               {label}
             </PageLink>
           ))}
+          {/* not a <Link>: that page may use the microphone and these can't, which only a fresh load changes (next.config.ts) */}
+          <a href="/pantheon" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
+            <PantheonLogo className="size-4 opacity-80" />
+            Pantheon Playground
+          </a>
           {viewer.isAdmin && <AdminLinks waiting={waiting} here={here} />}
         </nav>
         <div className="flex-1" />
@@ -375,6 +381,9 @@ export function Shell({
               {label}
             </PageLink>
           ))}
+          <a href="/pantheon" className="flex h-8 shrink-0 items-center rounded-full px-3 text-sm text-muted-foreground">
+            Pantheon
+          </a>
           {viewer.isAdmin && <AdminLinks waiting={waiting} here={here} compact />}
         </nav>
 

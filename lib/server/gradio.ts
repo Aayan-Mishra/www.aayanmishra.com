@@ -28,7 +28,8 @@ async function readEvents(res: Response): Promise<{ event: string; data: string 
   }
 }
 
-type Options = { signal: AbortSignal; timeoutMs: number; tag: string };
+/** `token`: the Hugging Face token whose GPU time pays for the call; HF_TOKEN if it isn't given. */
+type Options = { signal: AbortSignal; timeoutMs: number; tag: string; token?: string };
 
 /** Queues `api` on the Space and returns the job's event id. Reading its result is a second request. */
 async function start(
@@ -50,9 +51,8 @@ async function start(
   return event_id ? { eventId: event_id } : { error: "failed" };
 }
 
-function setup(base: string | undefined, { signal, timeoutMs }: Options) {
+function setup(base: string | undefined, { signal, timeoutMs, token = process.env.HF_TOKEN }: Options) {
   base = base?.replace(/\/+$/, "");
-  const token = process.env.HF_TOKEN;
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
   const timeout = AbortSignal.timeout(timeoutMs);
   return { base, headers, timeout, sig: AbortSignal.any([signal, timeout]) };
@@ -167,5 +167,47 @@ export async function startSpaceJob(
     return "error" in started ? started : { queued: true };
   } catch {
     return { error: timeout.aborted ? "timeout" : "failed" };
+  }
+}
+
+/**
+ * Runs `api`, an endpoint that streams, and yields each value it sends as it arrives. The last one is
+ * yielded once, though Gradio repeats it when it completes. Stop reading (or abort `signal`) and Gradio stops
+ * the endpoint, which frees its GPU.
+ */
+export async function* streamSpace(base: string | undefined, api: string, data: unknown[], options: Options): AsyncGenerator<{ value: unknown } | { error: GradioFailure }> {
+  const { base: url, headers, timeout, sig } = setup(base, options);
+  if (!url) return yield { error: "not_connected" };
+  let reader: ReadableStreamDefaultReader<string> | undefined;
+  try {
+    const started = await start(url, api, data, headers, sig, options.tag);
+    if ("error" in started) return yield started;
+    const res = await fetch(`${url}/gradio_api/call/${api}/${encodeURIComponent(started.eventId)}`, { headers, signal: sig });
+    if (!res.ok || !res.body) return yield { error: "failed" };
+    reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value) buf += value;
+      let cut: number;
+      while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        const event = block.match(/^event: ?(.*)$/m)?.[1]?.trim();
+        const line = block.match(/^data: ?(.*)$/m)?.[1] ?? "";
+        if (event === "generating") yield { value: (JSON.parse(line) as unknown[])[0] };
+        if (event === "complete") return;
+        if (event === "error") {
+          console.error(`[${options.tag}] stream failed: ${line.slice(0, 200)}`);
+          return yield { error: /quota|exceeded|ZeroGPU/i.test(line) ? "quota" : "failed" };
+        }
+      }
+      if (done) return yield { error: "failed" };
+    }
+  } catch (e) {
+    if (!sig.aborted) console.error(`[${options.tag}] stream: ${e instanceof Error ? e.message : "failed"}`);
+    yield { error: timeout.aborted ? "timeout" : "failed" };
+  } finally {
+    void reader?.cancel().catch(() => {});
   }
 }

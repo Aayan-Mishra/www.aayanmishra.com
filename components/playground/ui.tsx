@@ -18,6 +18,7 @@ export function Menu({
   button,
   children,
   className,
+  outer,
   side = "up",
   align = "left",
 }: {
@@ -25,6 +26,8 @@ export function Menu({
   button: React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   className?: string;
+  /** classes for the box round the button, for placing it */
+  outer?: string;
   side?: "up" | "down";
   /** which edge of the button it lines up with */
   align?: "left" | "right";
@@ -43,7 +46,7 @@ export function Menu({
     };
   }, [open]);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={cn("relative", outer)}>
       <button type="button" aria-label={label} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(chip, open && "bg-muted text-foreground", className)}>
         {button}
       </button>

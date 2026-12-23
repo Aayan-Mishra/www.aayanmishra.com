@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { POLICIES } from "@/lib/playground-policies";
 
-export function Agree({ onAgreed }: { onAgreed: () => void }) {
+export function Agree({ onAgreed, name = "Odyssey Playground" }: { onAgreed: () => void; name?: string }) {
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState(false);
   const [saving, start] = useTransition();
@@ -44,7 +44,7 @@ export function Agree({ onAgreed }: { onAgreed: () => void }) {
               <div className="flex flex-col gap-2">
                 <DialogTitle>Before you start</DialogTitle>
                 <DialogDescription>
-                  Odyssey Playground is in beta. Read each of these, then tick it to confirm you&apos;ve read and accepted it.
+                  {name} is in beta. Read each of these, then tick it to confirm you&apos;ve read and accepted it.
                 </DialogDescription>
               </div>
             </div>

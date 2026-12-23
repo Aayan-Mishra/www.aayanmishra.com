@@ -1,12 +1,12 @@
 ---
 title: Privacy Policy
-updated: 2026-12-21
+updated: 2026-12-23
 summary: What this site collects, why, who it goes to, and how to have it deleted.
 ---
 
-I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. This policy explains what the site collects when you use it, what happens to it, and what you can ask me to do about it. It covers the whole site: the pages, Bloom (the chat), the picture and video tools, and Odyssey Playground.
+I'm Aayan Mishra, and I run aayanmishra.com from Sydney, Australia. This policy explains what the site collects when you use it, what happens to it, and what you can ask me to do about it. It covers the whole site: the pages, Bloom (the chat), the picture and video tools, Odyssey Playground, and Pantheon Playground, where you talk to my language models.
 
-The short version: you can read the site and talk to Bloom without signing in, and I don't keep your conversations. There are no ads, no analytics and no tracking cookies. Signing in is only for Odyssey Playground, and then I keep your name and email to run the waitlist, what you make there in your own Library, any projects you write and pictures you keep in them, and a log of what you make, which I can see while the Playground is being tested.
+The short version: you can read the site and talk to Bloom without signing in, and I don't keep your conversations. There are no ads, no analytics and no tracking cookies. Signing in is only for the two Playgrounds, which share one account. Your chats in Pantheon Playground stay in your own browser. For Odyssey Playground I keep your name and email to run the waitlist, what you make there in your own Library, any projects you write and pictures you keep in them, and a log of what you make, which I can see while the Playground is being tested.
 
 # What the site collects, and why
 
@@ -40,6 +40,10 @@ A project can also keep up to eight reference pictures to use again, and a pictu
 
 **The Playground's log.** While the Playground is being tested, Supabase also keeps a log of what happens in it: each time you start something, what you asked for, the name of the project it was in if there was one, how many reference pictures you used, whether it was made, didn't work or was refused (and why), how long it took and how much GPU time it used, and when you delete something. If you give something you made a thumbs up or down, your answer, and what you say was off about it, are kept with the log; it's up to you whether you do, and you can change it or take it back. The log is kept for 90 days, even if you delete the thing it's about. I, and anyone else I make an admin of the Playground, can see the log, along with what's in your Library, who has signed in and when, and how much each person has made. We use it to run the test: to see how the Playground is being used and how well it works, to fix what's broken, and to stop anything that breaks the [Terms](/terms). The site also uses it to find something you started if you close the page before it's done, so it can still be saved to your Library. It isn't used for anything else.
 
+**When you talk to a model in Pantheon Playground.** Pantheon Playground is for the same people as Odyssey Playground, with the same account and waitlist. What you type, any text files you add and any instructions you write in its settings go through this site to Hugging Face, whose computers run my language models (Athena and Atlas) on my own Space there. Neither this site nor my Space saves what you say or what the model answers, and it isn't in the Playground's log, so I can't read it. Your chats are saved in your own browser instead, on the device you're using, until you delete them, clear your browser's data, or have more than 100 (then the oldest goes). Anyone else who uses that browser could find them there, even after you sign out, so delete them first on a shared computer. A private chat isn't saved at all. Supabase counts how many messages your account sends, scrambled in the same way as the counts above, for the daily limit.
+
+**When you speak to a model in Pantheon Playground.** If you press the microphone, your browser asks whether this site may use it, then turns your speech into words with its own speech service. In Chrome that means Google, in Edge Microsoft and in Safari Apple, each under its own privacy policy. This site only gets the words, never the sound, and only listens while the voice box is open.
+
 **When you email me.** I keep your email and my reply, like anyone would.
 
 # Signing in with Google or GitHub
@@ -56,9 +60,10 @@ Only the services the site needs to work:
 | --- | --- | --- |
 | [Vercel](https://vercel.com/legal/privacy-policy) | Hosts the site | Every visit: IP address, browser, pages |
 | [Groq](https://groq.com/privacy-policy/) and [Cloudflare](https://www.cloudflare.com/privacypolicy/) | Write Bloom's replies | What you say to Bloom |
-| [Hugging Face](https://huggingface.co/privacy) | Makes pictures and videos | The description of what to make and, in the Playground, the project you make it in, the picture a video starts from and any reference pictures |
+| [Hugging Face](https://huggingface.co/privacy) | Makes pictures and videos, and runs my language models | The description of what to make and, in Odyssey Playground, the project you make it in, the picture a video starts from and any reference pictures. In Pantheon Playground, your conversation, with any files and instructions you add |
 | [Ultralytics](https://www.ultralytics.com/legal/privacy) | Runs Stallion | Photos you ask Stallion to look at |
 | [Supabase](https://supabase.com/privacy) | Stores Playground accounts, the waitlist, and each person's Library and projects | Your name, email, profile picture link, waitlist answer, when you accepted the Playground's policies, what you make in the Playground with its descriptions, the projects you write and the reference pictures you keep in them, how much GPU time it used, the Playground's log, your thumbs up or down, and scrambled counts of recent requests |
+| Your browser's maker, such as [Google](https://policies.google.com/privacy), [Microsoft](https://privacy.microsoft.com/privacystatement) or [Apple](https://www.apple.com/legal/privacy/) | Turns speech into words, only if you use the microphone in Pantheon Playground | What you say while the voice box is open |
 | [Google](https://policies.google.com/privacy) or [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Sign you in | That you're signing in to the Playground |
 
 Each one handles your information under its own privacy policy, linked above. Most of them are based in, or keep data in, the United States and other countries outside Australia.
@@ -68,6 +73,7 @@ I don't sell your information, I don't use it for advertising, and I don't share
 # How long it's kept
 
 - **Bloom's conversations and pictures:** not kept by this site at all. They're gone when you close or reload the page.
+- **Your chats in Pantheon Playground:** not kept by this site at all. They're in your own browser until you delete them.
 - **What you make in the Playground, on Hugging Face:** up to a day on my Spaces there, then deleted automatically. (Your Library has its own copy, below.)
 - **Reference pictures from your device:** not kept, unless you add them to a project, as references or for its characters. Those are kept until you take them out, you delete the project, your access to the Playground ends, or you ask me to delete your account. The copy on Hugging Face is always deleted once it has been read, or within about an hour if what you asked for never started.
 - **Your GPU time in the Playground:** about two days, then deleted.
@@ -94,11 +100,11 @@ I'll reply within 30 days. If you're unhappy with how I've handled your informat
 
 # Children
 
-Odyssey Playground is for people aged 13 and over, and anyone under 18 needs a parent's or guardian's permission. If you think a child under 13 has signed in, tell me and I'll delete their account.
+Odyssey Playground and Pantheon Playground are for people aged 13 and over, and anyone under 18 needs a parent's or guardian's permission. If you think a child under 13 has signed in, tell me and I'll delete their account.
 
 # Keeping it safe
 
-The site only ever talks to these services from its own server, so the keys to them never reach your browser, and the cookies that keep you signed in can't be read by scripts on the page. The Playground's database only lets you see your own waitlist entry, Library and projects, only the site's server can store files, and only I can let people in. Everything travels over HTTPS. No system is perfectly secure, but I keep what the site holds to the least it needs.
+The site only ever talks to these services from its own server, so the keys to them never reach your browser (your browser's own speech service, if you use the microphone, is the one exception, and needs no key of mine), and the cookies that keep you signed in can't be read by scripts on the page. The Playground's database only lets you see your own waitlist entry, Library and projects, only the site's server can store files, and only I can let people in. Everything travels over HTTPS. No system is perfectly secure, but I keep what the site holds to the least it needs.
 
 # Changes
 

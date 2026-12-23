@@ -54,8 +54,9 @@ async function readAllowance(): Promise<Allowance | null> {
   return { ...splitDay(said, RESERVE_SECONDS, booked), total: said.total, resetsAt: said.resetsAt, since };
 }
 
-async function readQuota(): Promise<Reading | null> {
-  const token = process.env.HF_TOKEN;
+/** What Hugging Face says is left of the allowance of the account `token` belongs to: HF_TOKEN's, or the one
+ *  Pantheon Playground's language models use (lib/server/pantheon.ts). */
+export async function readQuota(token = process.env.HF_TOKEN): Promise<Reading | null> {
   if (!token) return null;
   try {
     const res = await fetch(QUOTA_URL, {
@@ -66,7 +67,7 @@ async function readQuota(): Promise<Reading | null> {
     if (!res.ok) {
       if (!warned) {
         warned = true;
-        console.warn(`[gpu-budget] can't read the ZeroGPU allowance (HTTP ${res.status}), so none is held back; HF_TOKEN needs user.billing.read`);
+        console.warn(`[gpu-budget] can't read the ZeroGPU allowance (HTTP ${res.status}), so none is held back; the token needs user.billing.read`);
       }
       return null;
     }
