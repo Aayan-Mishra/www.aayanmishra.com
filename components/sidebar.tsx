@@ -8,6 +8,7 @@ import { profile } from "@/lib/portfolio";
 import { sections, type SectionId } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { Mark } from "./ui/mark";
+import { PantheonLogo } from "./pantheon/logo";
 import { PlaygroundLogo } from "./playground/logo";
 import { GithubIcon, HuggingFaceIcon, LinkedinIcon, RotatingRole, ThemeSwitch, ThemeToggle, XIcon } from "./ui/primitives";
 
@@ -250,12 +251,23 @@ export function SidebarPanel({ mode, onModeChange, chat, activeSection, onNaviga
           href="/playground"
           className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <PlaygroundLogo className="size-[18px] opacity-80" />
+          <PlaygroundLogo className="-mx-px size-[18px] opacity-80" />
           Odyssey Playground
           <span className="ml-auto text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true">
             →
           </span>
         </Link>
+        {/* a full page load, not <Link>: the microphone is only allowed on pages loaded from /pantheon */}
+        <a
+          href="/pantheon"
+          className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <PantheonLogo className="size-4 opacity-70" />
+          Pantheon Playground
+          <span className="ml-auto text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true">
+            →
+          </span>
+        </a>
         <Socials />
         <ThemeSwitch className="mx-0.5" />
         <p className="flex items-center gap-1.5 px-2 pt-0.5 text-[11px] text-subtle">
@@ -319,6 +331,9 @@ export function SidebarRail({
       <Link href="/playground" aria-label="Odyssey Playground" title="Odyssey Playground" className={btn}>
         <PlaygroundLogo className="size-[18px]" />
       </Link>
+      <a href="/pantheon" aria-label="Pantheon Playground" title="Pantheon Playground" className={btn}>
+        <PantheonLogo className="size-4" />
+      </a>
       <ThemeToggle className="size-9" />
       <img src={profile.avatar} alt="" className="mt-1 size-8 rounded-full object-cover ring-1 ring-border" />
     </div>
