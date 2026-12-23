@@ -9,6 +9,7 @@ import { ThinkingOrbs, type ThinkingOrbsState } from "@/components/ui/thinking-o
 import { cn } from "@/lib/utils";
 import type { Answered, Asked, Message } from "./chats";
 import { Markdown } from "./markdown";
+import { ModelLogo } from "./model-logo";
 import type { Live, Stage } from "./use-reply";
 
 const seconds = (s: number) => (s < 1.5 ? "a second" : s < 90 ? `${Math.round(s)} seconds` : `${Math.round(s / 60)} minutes`);
@@ -98,9 +99,12 @@ const Answer = memo(function Answer({ m, name, latest, onAgain, onMore }: { m: A
             Keep going
           </button>
         )}
-        <span className="ml-2 text-xs text-subtle">
-          {name}
-          {speed > 0 && ` · ${speed} tokens a second`}
+        <span className="ml-2 flex items-center gap-1.5 text-xs text-subtle">
+          <ModelLogo id={m.model} className="size-4" />
+          <span>
+            {name}
+            {speed > 0 && ` · ${speed} tokens a second`}
+          </span>
         </span>
       </div>
     </div>

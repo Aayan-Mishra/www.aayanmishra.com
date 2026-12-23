@@ -11,6 +11,7 @@ import { LIMITS } from "@/lib/pantheon";
 import type { Listed } from "@/lib/server/pantheon";
 import { cn } from "@/lib/utils";
 import type { TextFile } from "./chats";
+import { ModelLogo } from "./model-logo";
 import { useCanSpeak, VoiceInput } from "./voice";
 
 /** "Atlas Flash 7B Preview" as "Atlas Flash", where there's little room. */
@@ -121,7 +122,7 @@ export function Composer({
         e.preventDefault();
         void add(e.dataTransfer.files);
       }}
-      className="rounded-[28px] border border-border bg-surface p-2 shadow-sm transition-colors focus-within:border-border-strong"
+      className="relative rounded-[28px] border border-border bg-surface p-2 shadow-sm transition-colors focus-within:border-border-strong"
     >
       {draft.files.length > 0 && (
         <div className="flex flex-wrap gap-2 px-1 pt-1 pb-2">
@@ -170,12 +171,13 @@ export function Composer({
         />
         <Menu
           label={`Model: ${model.name}`}
-          outer="ml-auto sm:ml-0"
+          // on a phone it opens above the whole box: from the button, it would run off the screen's left edge
+          outer="static ml-auto sm:relative sm:ml-0"
           align="right"
           className="h-10 border-0 px-2.5 text-sm whitespace-nowrap text-foreground"
           button={
             <>
-              {shortName(model.name)} <ChevronDown className="size-3.5 text-muted-foreground" />
+              <ModelLogo id={model.id} className="size-[18px]" /> {shortName(model.name)} <ChevronDown className="size-3.5 text-muted-foreground" />
             </>
           }
         >
@@ -185,6 +187,7 @@ export function Composer({
                 <MenuItem
                   key={m.id}
                   active={m.id === model.id}
+                  icon={<ModelLogo id={m.id} className="size-6 text-foreground" />}
                   title={m.name}
                   note={m.stage === "starting" ? "Starting up. This can take about 5 minutes." : m.stage === "off" ? "Not running right now." : m.about}
                   onClick={() => {

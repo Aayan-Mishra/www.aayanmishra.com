@@ -13,6 +13,7 @@ import { cn, uid } from "@/lib/utils";
 import { sent, titleOf, useChats, type Chat, type Message } from "./chats";
 import { Composer, type Draft } from "./composer";
 import { Messages } from "./messages";
+import { ModelLogo } from "./model-logo";
 import { SettingsPanel } from "./settings";
 import { iconButton, Sidebar } from "./sidebar";
 import { useReply } from "./use-reply";
@@ -278,6 +279,7 @@ export function Pantheon({ viewer, person, agreed: agreedAlready, models: listed
           ) : (
             <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 sm:px-6">
               <div className="mx-auto my-auto w-full max-w-3xl py-8 sm:pb-24">
+                <ModelLogo id={model.id} className="mx-auto mb-5 size-12" />
                 <h2 className="text-center text-2xl font-medium tracking-tight sm:text-[32px]">{secret ? "Just between us" : "What are we working on?"}</h2>
                 {secret && (
                   <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground">
